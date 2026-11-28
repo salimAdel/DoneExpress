@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 import '../../../core/storage/local_storage.dart';
 import '../../../core/theme/app_colors.dart';
 
-/// Reusable in-memory cache for loaded image bytes to avoid duplicate fetches
+/// Reusable in-memory cache for loaded image bytes to avoid duplicate network fetches
 final Map<String, Uint8List> _globalImageMemoryCache = {};
 
 class AuthenticatedImageWidget extends StatefulWidget {
@@ -15,7 +15,6 @@ class AuthenticatedImageWidget extends StatefulWidget {
   final double? height;
   final BoxFit fit;
   final BorderRadius? borderRadius;
-  final String? heroTag;
   final String? title;
   final bool enableZoomOnTap;
 
@@ -26,7 +25,6 @@ class AuthenticatedImageWidget extends StatefulWidget {
     this.height,
     this.fit = BoxFit.cover,
     this.borderRadius,
-    this.heroTag,
     this.title,
     this.enableZoomOnTap = true,
   });
@@ -121,7 +119,7 @@ class _AuthenticatedImageWidgetState extends State<AuthenticatedImageWidget> {
 
       _resolvedUrl = uri.toString();
 
-      // Check cache
+      // Check in-memory cache
       if (_globalImageMemoryCache.containsKey(_resolvedUrl)) {
         if (mounted) {
           setState(() {
@@ -190,18 +188,13 @@ class _AuthenticatedImageWidgetState extends State<AuthenticatedImageWidget> {
   void _openFullScreenViewer(BuildContext context) {
     if (_imageBytes == null) return;
 
-    Navigator.of(context).push(
-      PageRouteBuilder(
-        opaque: false,
-        barrierDismissible: true,
-        barrierColor: Colors.black87,
-        pageBuilder: (context, _, __) {
-          return FullScreenImageViewer(
-            imageBytes: _imageBytes!,
-            title: widget.title ?? 'عرض الصورة',
-            heroTag: widget.heroTag,
-          );
-        },
+    showDialog(
+      context: context,
+      useSafeArea: false,
+      barrierColor: Colors.black87,
+      builder: (ctx) => FullScreenImageViewer(
+        imageBytes: _imageBytes!,
+        title: widget.title ?? 'عرض الصورة',
       ),
     );
   }
@@ -263,7 +256,7 @@ class _AuthenticatedImageWidgetState extends State<AuthenticatedImageWidget> {
         ),
       );
     } else if (_imageBytes != null) {
-      Widget img = Image.memory(
+      final img = Image.memory(
         _imageBytes!,
         width: widget.width,
         height: widget.height,
@@ -272,10 +265,6 @@ class _AuthenticatedImageWidgetState extends State<AuthenticatedImageWidget> {
           child: Icon(Icons.broken_image_outlined, color: Colors.grey.shade400, size: 36),
         ),
       );
-
-      if (widget.heroTag != null) {
-        img = Hero(tag: widget.heroTag!, child: img);
-      }
 
       if (widget.enableZoomOnTap) {
         content = GestureDetector(
@@ -337,48 +326,44 @@ class _AuthenticatedImageWidgetState extends State<AuthenticatedImageWidget> {
 class FullScreenImageViewer extends StatelessWidget {
   final Uint8List imageBytes;
   final String title;
-  final String? heroTag;
 
   const FullScreenImageViewer({
     super.key,
     required this.imageBytes,
     required this.title,
-    this.heroTag,
   });
 
   @override
   Widget build(BuildContext context) {
-    Widget imageWidget = Image.memory(
-      imageBytes,
-      fit: BoxFit.contain,
-    );
-
-    if (heroTag != null) {
-      imageWidget = Hero(tag: heroTag!, child: imageWidget);
-    }
-
-    return Scaffold(
-      backgroundColor: Colors.black.withValues(alpha: 0.95),
-      appBar: AppBar(
-        backgroundColor: Colors.black54,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.close, color: Colors.white),
-          onPressed: () => Navigator.of(context).pop(),
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: EdgeInsets.zero,
+      child: Scaffold(
+        backgroundColor: Colors.black.withValues(alpha: 0.95),
+        appBar: AppBar(
+          backgroundColor: Colors.black54,
+          elevation: 0,
+          leading: IconButton(
+            icon: const Icon(Icons.close, color: Colors.white, size: 28),
+            onPressed: () => Navigator.of(context, rootNavigator: true).pop(),
+          ),
+          title: Text(
+            title,
+            style: GoogleFonts.cairo(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+          ),
+          centerTitle: true,
         ),
-        title: Text(
-          title,
-          style: GoogleFonts.cairo(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
-        ),
-        centerTitle: true,
-      ),
-      body: SafeArea(
-        child: Center(
-          child: InteractiveViewer(
-            panEnabled: true,
-            minScale: 0.8,
-            maxScale: 5.0,
-            child: imageWidget,
+        body: SafeArea(
+          child: Center(
+            child: InteractiveViewer(
+              panEnabled: true,
+              minScale: 0.8,
+              maxScale: 5.0,
+              child: Image.memory(
+                imageBytes,
+                fit: BoxFit.contain,
+              ),
+            ),
           ),
         ),
       ),

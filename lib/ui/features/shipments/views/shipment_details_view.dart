@@ -689,7 +689,6 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
               urlOrBase64: photoUrl,
               borderRadius: BorderRadius.circular(12),
               title: 'إثبات استلام الشحنة (${shipment.trackingNumber.isNotEmpty ? shipment.trackingNumber : shipment.name})',
-              heroTag: 'pickup_photo_${shipment.id}',
               enableZoomOnTap: true,
             ),
           ),
