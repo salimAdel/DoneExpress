@@ -1,0 +1,289 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import '../../ui/shared/shell/main_scaffold.dart';
+import '../../ui/features/auth/views/login_view.dart';
+import '../../ui/features/dashboard/views/dashboard_view.dart';
+import '../../ui/features/shipments/views/shipments_list_view.dart';
+import '../../ui/features/shipments/views/shipment_details_view.dart';
+import '../../ui/features/new_shipment/views/new_shipment_wizard_view.dart';
+import '../../ui/features/tracking/views/tracking_view.dart';
+import '../../ui/features/calculator/views/calculator_view.dart';
+import '../../ui/features/contract/views/contract_view.dart';
+import '../../ui/features/addresses/views/addresses_view.dart';
+import '../../ui/features/settings/views/settings_view.dart';
+import '../../ui/features/auth/view_models/auth_view_model.dart';
+import '../../ui/features/operations/views/operations_hub_view.dart';
+import '../../ui/features/operations/views/receiving_view.dart';
+import '../../ui/features/operations/views/trips_list_view.dart';
+import '../../ui/features/operations/views/trip_details_view.dart';
+import '../../ui/features/operations/views/branch_delivery_view.dart';
+import '../../ui/features/operations/views/shipment_lookup_view.dart';
+import '../../ui/features/splash/views/splash_video_view.dart';
+import '../../ui/features/update/views/force_update_view.dart';
+import '../services/app_update_service.dart';
+import '../../ui/features/auth/cubits/auth_cubit.dart';
+import 'go_router_refresh_stream.dart';
+
+final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
+GlobalKey<NavigatorState> get _rootNavigatorKey => rootNavigatorKey;
+
+GoRouter createRouter(AuthCubit authCubit) {
+  return GoRouter(
+    navigatorKey: rootNavigatorKey,
+    initialLocation: '/splash',
+    refreshListenable: GoRouterRefreshStream(authCubit.stream),
+    redirect: (context, state) {
+      final isSplash = state.matchedLocation == '/splash';
+      if (isSplash) {
+        return null;
+      }
+      final isForceUpdate = state.matchedLocation == '/force-update';
+      if (isForceUpdate) {
+        return null;
+      }
+
+      final isAuthenticated = authCubit.state.isAuthenticated;
+      final isLoggingIn = state.matchedLocation == '/login';
+
+      if (!isAuthenticated && !isLoggingIn) {
+        return '/login';
+      }
+      if (isAuthenticated && isLoggingIn) {
+        return authCubit.state.isEmployee ? '/ops/hub' : '/dashboard';
+      }
+      if (isAuthenticated) {
+        if (authCubit.state.isEmployee && state.matchedLocation == '/dashboard') {
+          return '/ops/hub';
+        }
+        if (authCubit.state.isCustomer && state.matchedLocation.startsWith('/ops')) {
+          return '/dashboard';
+        }
+      }
+      return null;
+    },
+    routes: [
+      GoRoute(
+        path: '/splash',
+        builder: (context, state) => const SplashVideoView(),
+      ),
+      GoRoute(
+        path: '/login',
+        builder: (context, state) => const LoginView(),
+      ),
+      GoRoute(
+        path: '/force-update',
+        builder: (context, state) {
+          final config = state.extra is UpdateConfig ? state.extra as UpdateConfig : null;
+          return ForceUpdateView(config: config);
+        },
+      ),
+
+      // Customer Shell
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return MainScaffold(
+            navigationShell: navigationShell,
+            isEmployee: false,
+          );
+        },
+        branches: [
+          // Branch 0: Dashboard
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/dashboard',
+                builder: (context, state) => const DashboardView(),
+              ),
+            ],
+          ),
+
+          // Branch 1: Shipments List
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/shipments',
+                builder: (context, state) => const ShipmentsListView(),
+              ),
+            ],
+          ),
+
+          // Branch 2: Create Shipment
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/new-shipment',
+                builder: (context, state) => const NewShipmentWizardView(),
+              ),
+            ],
+          ),
+
+          // Branch 3: Tracking
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/tracking',
+                builder: (context, state) {
+                  final number = state.uri.queryParameters['number'];
+                  return TrackingView(initialTracking: number);
+                },
+              ),
+            ],
+          ),
+
+          // Branch 4: Settings
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/settings',
+                builder: (context, state) => const SettingsView(),
+              ),
+            ],
+          ),
+        ],
+      ),
+
+      // Operations / Employee Shell
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return MainScaffold(
+            navigationShell: navigationShell,
+            isEmployee: true,
+          );
+        },
+        branches: [
+          // Branch 0: Operations Hub
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/ops/hub',
+                builder: (context, state) => const OperationsHubView(),
+              ),
+            ],
+          ),
+
+          // Branch 1: Receiving & Packaging
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/ops/receive',
+                builder: (context, state) => const ReceivingView(),
+              ),
+            ],
+          ),
+
+          // Branch 2: Transport Trips & Consolidation
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/ops/trips',
+                builder: (context, state) => const TripsListView(),
+              ),
+            ],
+          ),
+
+          // Branch 3: Direct Handover / Customer Delivery
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/ops/deliver',
+                builder: (context, state) => const BranchDeliveryView(),
+              ),
+            ],
+          ),
+
+          // Branch 4: Operations Settings
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/ops/settings',
+                builder: (context, state) => const SettingsView(),
+              ),
+            ],
+          ),
+        ],
+      ),
+
+      // Operations Detail Screens
+      GoRoute(
+        path: '/ops/trips/:id',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) {
+          final idStr = state.pathParameters['id'] ?? '0';
+          final tripId = int.tryParse(idStr) ?? 0;
+          return TripDetailsView(tripId: tripId);
+        },
+      ),
+      GoRoute(
+        path: '/ops/lookup',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) {
+          final q = state.uri.queryParameters['q'];
+          return ShipmentLookupView(initialQuery: q);
+        },
+      ),
+      GoRoute(
+        path: '/ops/shipments',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => Scaffold(
+          appBar: AppBar(
+            title: const Text('استعراض الشحنات'),
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+              onPressed: () => context.pop(),
+            ),
+          ),
+          body: const ShipmentsListView(),
+        ),
+      ),
+      GoRoute(
+        path: '/ops/new-shipment',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => Scaffold(
+          appBar: AppBar(
+            title: const Text('إنشاء شحنة جديدة'),
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+              onPressed: () => context.pop(),
+            ),
+          ),
+          body: const NewShipmentWizardView(),
+        ),
+      ),
+
+      // Customer Detail and Secondary Screens
+      GoRoute(
+        path: '/shipment-details/:name',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) {
+          final rawName = state.pathParameters['name'] ?? '';
+          final name = Uri.decodeComponent(rawName);
+          return ShipmentDetailsView(trackingOrName: name);
+        },
+      ),
+      GoRoute(
+        path: '/shipments/:id',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) {
+          final rawId = state.pathParameters['id'] ?? '';
+          final id = Uri.decodeComponent(rawId);
+          return ShipmentDetailsView(trackingOrName: id);
+        },
+      ),
+      GoRoute(
+        path: '/calculator',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const CalculatorView(),
+      ),
+      GoRoute(
+        path: '/contract',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const ContractView(),
+      ),
+      GoRoute(
+        path: '/addresses',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const AddressesView(),
+      ),
+    ],
+  );
+}

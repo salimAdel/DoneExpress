@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "533321347003",
+    "project_id": "done-express",
+    "storage_bucket": "done-express.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:533321347003:android:749a3c3e672c2d5fd29e9e",
+        "android_client_info": {
+          "package_name": "com.doneexpress.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCrlubjymB3wNkkok1oCqSIgCh16JKEAtA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,238 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../data/models/trip_model.dart';
+import '../../../../data/models/branch_model.dart';
+import '../../../../data/repositories/operations_repository.dart';
+
+class TripsState {
+  final bool isLoading;
+  final String? errorMessage;
+  final List<TripModel> trips;
+  final TripModel? currentTrip;
+  final List<BranchModel> branches;
+  final String? filterState;
+
+  const TripsState({
+    this.isLoading = false,
+    this.errorMessage,
+    this.trips = const [],
+    this.currentTrip,
+    this.branches = const [],
+    this.filterState,
+  });
+
+  TripsState copyWith({
+    bool? isLoading,
+    String? errorMessage,
+    bool clearError = false,
+    List<TripModel>? trips,
+    TripModel? currentTrip,
+    bool clearCurrentTrip = false,
+    List<BranchModel>? branches,
+    String? filterState,
+    bool clearFilterState = false,
+  }) {
+    return TripsState(
+      isLoading: isLoading ?? this.isLoading,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      trips: trips ?? this.trips,
+      currentTrip: clearCurrentTrip ? null : (currentTrip ?? this.currentTrip),
+      branches: branches ?? this.branches,
+      filterState: clearFilterState ? null : (filterState ?? this.filterState),
+    );
+  }
+}
+
+class TripsCubit extends Cubit<TripsState> {
+  final OperationsRepository _repository;
+
+  TripsCubit({required OperationsRepository repository})
+      : _repository = repository,
+        super(const TripsState());
+
+  bool get isLoading => state.isLoading;
+  String? get errorMessage => state.errorMessage;
+  List<TripModel> get trips => state.trips;
+  TripModel? get currentTrip => state.currentTrip;
+  List<BranchModel> get branches => state.branches;
+  String? get filterState => state.filterState;
+
+  Future<void> initialize() async {
+    await Future.wait([
+      loadTrips(),
+      loadBranches(),
+    ]);
+  }
+
+  Future<void> loadBranches() async {
+    try {
+      final b = await _repository.getBranches();
+      emit(state.copyWith(branches: b));
+    } catch (_) {}
+  }
+
+  Future<void> loadTrips({bool showLoader = true}) async {
+    if (showLoader) {
+      emit(state.copyWith(isLoading: true, clearError: true));
+    }
+
+    try {
+      final list = await _repository.getTrips(state: state.filterState);
+      emit(state.copyWith(trips: list, isLoading: false, clearError: true));
+    } catch (e) {
+      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
+    }
+  }
+
+  void setFilterState(String? filter) {
+    if (state.filterState == filter) return;
+    emit(state.copyWith(
+      filterState: filter,
+      clearFilterState: filter == null,
+    ));
+    loadTrips();
+  }
+
+  Future<void> loadTripDetails(int tripId) async {
+    emit(state.copyWith(isLoading: true, clearError: true));
+
+    try {
+      final trip = await _repository.getTripDetails(tripId);
+      emit(state.copyWith(currentTrip: trip, isLoading: false, clearError: true));
+    } catch (e) {
+      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
+    }
+  }
+
+  Future<TripModel?> createTrip({
+    required int destinationBranchId,
+    int? originBranchId,
+    String? expectedArrivalDatetime,
+    String? notes,
+  }) async {
+    if (state.isLoading) return null;
+    if (destinationBranchId <= 0 || (originBranchId != null && originBranchId == destinationBranchId)) {
+      emit(state.copyWith(errorMessage: 'بيانات فرع الانطلاق والوجهة غير صالحة'));
+      return null;
+    }
+    emit(state.copyWith(isLoading: true, clearError: true));
+
+    try {
+      final trip = await _repository.createTrip(
+        destinationBranchId: destinationBranchId,
+        originBranchId: originBranchId,
+        expectedArrivalDatetime: expectedArrivalDatetime,
+        notes: notes,
+      );
+      emit(state.copyWith(currentTrip: trip, clearError: true));
+      await loadTrips(showLoader: false);
+      return trip;
+    } catch (e) {
+      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
+      return null;
+    }
+  }
+
+  Future<bool> scanShipmentToTrip(String trackingNumber) async {
+    if (state.isLoading) return false;
+    if (state.currentTrip == null) return false;
+    emit(state.copyWith(isLoading: true, clearError: true));
+
+    try {
+      await _repository.scanShipmentToTrip(
+        tripId: state.currentTrip!.id,
+        trackingNumber: trackingNumber.trim(),
+      );
+      await loadTripDetails(state.currentTrip!.id);
+      return true;
+    } catch (e) {
+      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
+      return false;
+    }
+  }
+
+  Future<bool> removeShipmentFromTrip(int shipmentId) async {
+    if (state.isLoading) return false;
+    if (state.currentTrip == null) return false;
+    emit(state.copyWith(isLoading: true, clearError: true));
+
+    try {
+      await _repository.removeShipmentFromTrip(
+        tripId: state.currentTrip!.id,
+        shipmentId: shipmentId,
+      );
+      await loadTripDetails(state.currentTrip!.id);
+      return true;
+    } catch (e) {
+      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
+      return false;
+    }
+  }
+
+  Future<bool> departTrip() async {
+    if (state.isLoading) return false;
+    if (state.currentTrip == null) return false;
+    emit(state.copyWith(isLoading: true, clearError: true));
+
+    try {
+      final trip = await _repository.departTrip(state.currentTrip!.id);
+      emit(state.copyWith(currentTrip: trip, clearError: true));
+      await loadTrips(showLoader: false);
+      return true;
+    } catch (e) {
+      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
+      return false;
+    }
+  }
+
+  Future<bool> arriveTrip() async {
+    if (state.isLoading) return false;
+    if (state.currentTrip == null) return false;
+    emit(state.copyWith(isLoading: true, clearError: true));
+
+    try {
+      final trip = await _repository.arriveTrip(state.currentTrip!.id);
+      emit(state.copyWith(currentTrip: trip, clearError: true));
+      await loadTrips(showLoader: false);
+      return true;
+    } catch (e) {
+      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
+      return false;
+    }
+  }
+
+  Future<bool> deconsolidateScan(String trackingNumber) async {
+    if (state.isLoading) return false;
+    if (state.currentTrip == null) return false;
+    emit(state.copyWith(isLoading: true, clearError: true));
+
+    try {
+      await _repository.deconsolidateScan(
+        tripId: state.currentTrip!.id,
+        trackingNumber: trackingNumber.trim(),
+      );
+      await loadTripDetails(state.currentTrip!.id);
+      return true;
+    } catch (e) {
+      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
+      return false;
+    }
+  }
+
+  Future<bool> closeTrip() async {
+    if (state.isLoading) return false;
+    if (state.currentTrip == null) return false;
+    emit(state.copyWith(isLoading: true, clearError: true));
+
+    try {
+      final trip = await _repository.closeTrip(state.currentTrip!.id);
+      emit(state.copyWith(currentTrip: trip, clearError: true));
+      await loadTrips(showLoader: false);
+      return true;
+    } catch (e) {
+      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
+      return false;
+    }
+  }
+}
+
+typedef TripsViewModel = TripsCubit;
