@@ -288,4 +288,36 @@ void main() {
       await tempDir.delete(recursive: true);
     }
   });
+
+  test('ShipmentModel correctly parses pickup proof photo and generates endpoint fallback', () {
+    final payloadWithProof = {
+      'id': 5,
+      'name': 'SHP-2611-00005',
+      'tracking_number': 'TRK-555',
+      'has_pickup_photo': true,
+      'pickup_proof': {
+        'has_photo': true,
+        'photo_url': '/api/v1/ops/shipments/5/pickup-photo',
+        'pickup_datetime': '2026-11-28T19:21:45',
+        'pickup_courier': {'id': 12, 'name': 'علي السالم'},
+      },
+    };
+
+    final shipment = ShipmentModel.fromJson(payloadWithProof);
+    expect(shipment.hasPickupPhoto, true);
+    expect(shipment.pickupProof, isNotNull);
+    expect(shipment.pickupProof!.hasPhoto, true);
+    expect(shipment.pickupProof!.photoUrl, '/api/v1/ops/shipments/5/pickup-photo');
+    expect(shipment.pickupProof!.pickupCourier, 'علي السالم');
+
+    // Test fallback when pickup_proof is null but has_pickup_photo is true
+    final payloadFallback = {
+      'id': 7,
+      'name': 'SHP-2611-00007',
+      'has_pickup_photo': true,
+    };
+    final shipmentFallback = ShipmentModel.fromJson(payloadFallback);
+    expect(shipmentFallback.hasPickupPhoto, true);
+    expect(shipmentFallback.pickupProof?.photoUrl, '/api/v1/ops/shipments/7/pickup-photo');
+  });
 }

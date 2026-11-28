@@ -181,6 +181,9 @@ class ShipmentModel {
       labelInfo = LabelInfoModel.fromJson(Map<String, dynamic>.from(json['label']));
     }
 
+    final shipmentId = json['id'] is int ? json['id'] : int.tryParse(json['id']?.toString() ?? '') ?? 0;
+    final nameStr = json['name']?.toString() ?? '';
+
     // Pickup proof & photo
     PickupProofModel? proof;
     if (json['pickup_proof'] is Map<String, dynamic>) {
@@ -195,14 +198,43 @@ class ShipmentModel {
         (json['pickup_photo_url'] != null && json['pickup_photo_url'].toString().isNotEmpty) ||
         (json['pickup_photo'] != null && json['pickup_photo'].toString().isNotEmpty);
 
-    if (proof == null && (hasPhoto || json['pickup_photo_url'] != null || json['pickup_photo'] != null)) {
+    String? effectivePhotoUrl = proof?.photoUrl;
+    if (effectivePhotoUrl == null || effectivePhotoUrl.isEmpty) {
+      if (json['pickup_photo_url'] is String && (json['pickup_photo_url'] as String).isNotEmpty) {
+        effectivePhotoUrl = json['pickup_photo_url'];
+      } else if (json['pickup_photo'] is String && (json['pickup_photo'] as String).isNotEmpty) {
+        effectivePhotoUrl = json['pickup_photo'];
+      } else if (hasPhoto) {
+        if (shipmentId > 0) {
+          effectivePhotoUrl = '/api/v1/ops/shipments/$shipmentId/pickup-photo';
+        } else if (tracking.isNotEmpty) {
+          effectivePhotoUrl = '/api/v1/ops/shipments/$tracking/pickup-photo';
+        } else if (nameStr.isNotEmpty) {
+          effectivePhotoUrl = '/api/v1/ops/shipments/$nameStr/pickup-photo';
+        }
+      }
+    }
+
+    if (proof == null && (hasPhoto || effectivePhotoUrl != null)) {
+      String? courier;
+      if (json['pickup_courier'] is String) {
+        courier = json['pickup_courier'];
+      } else if (json['pickup_courier'] is Map) {
+        courier = json['pickup_courier']['name']?.toString();
+      }
+
       proof = PickupProofModel(
         hasPhoto: hasPhoto,
-        photoUrl: json['pickup_photo_url'] is String
-            ? json['pickup_photo_url']
-            : (json['pickup_photo'] is String ? json['pickup_photo'] : null),
+        photoUrl: effectivePhotoUrl,
         pickupDatetime: json['pickup_datetime'] is String ? json['pickup_datetime'] : null,
-        pickupCourier: json['pickup_courier'] is String ? json['pickup_courier'] : null,
+        pickupCourier: courier,
+      );
+    } else if (proof != null && (proof.photoUrl == null || proof.photoUrl!.isEmpty) && effectivePhotoUrl != null) {
+      proof = PickupProofModel(
+        hasPhoto: true,
+        photoUrl: effectivePhotoUrl,
+        pickupDatetime: proof.pickupDatetime,
+        pickupCourier: proof.pickupCourier,
       );
     }
 
@@ -518,12 +550,24 @@ class PickupProofModel {
   });
 
   factory PickupProofModel.fromJson(Map<String, dynamic> json) {
-    final photo = json['photo_url'] is String ? json['photo_url'] : (json['photo'] is String ? json['photo'] : null);
+    final photo = json['photo_url'] is String
+        ? json['photo_url']
+        : (json['photo'] is String
+            ? json['photo']
+            : (json['pickup_photo_url'] is String ? json['pickup_photo_url'] : null));
+
+    String? courier;
+    if (json['pickup_courier'] is String) {
+      courier = json['pickup_courier'];
+    } else if (json['pickup_courier'] is Map) {
+      courier = json['pickup_courier']['name']?.toString();
+    }
+
     return PickupProofModel(
       hasPhoto: json['has_photo'] == true || (photo != null && (photo as String).isNotEmpty),
       photoUrl: photo,
       pickupDatetime: json['pickup_datetime'] is String ? json['pickup_datetime'] : null,
-      pickupCourier: json['pickup_courier'] is String ? json['pickup_courier'] : null,
+      pickupCourier: courier,
     );
   }
 

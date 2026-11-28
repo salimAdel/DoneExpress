@@ -12,6 +12,7 @@ import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/status_badge.dart';
+import '../../../shared/widgets/authenticated_image.dart';
 import '../../auth/cubits/auth_cubit.dart';
 import '../view_models/shipments_view_model.dart';
 import '../../../../data/models/shipment_model.dart';
@@ -649,49 +650,6 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
     final courierName = proof?.pickupCourier ?? shipment.couriers?.pickupCourier?.name;
     final pickupDatetime = proof?.pickupDatetime;
 
-    Widget imageWidget;
-    if (photoUrl != null && photoUrl.isNotEmpty) {
-      if (photoUrl.startsWith('http://') || photoUrl.startsWith('https://')) {
-        imageWidget = Image.network(
-          photoUrl,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => const Center(
-            child: Icon(Icons.broken_image_outlined, color: Colors.grey, size: 36),
-          ),
-          loadingBuilder: (_, child, loadingProgress) {
-            if (loadingProgress == null) return child;
-            return const Center(child: CircularProgressIndicator(strokeWidth: 2));
-          },
-        );
-      } else {
-        try {
-          String cleanBase64 = photoUrl;
-          if (cleanBase64.contains(',')) {
-            cleanBase64 = cleanBase64.split(',').last;
-          }
-          final decoded = base64Decode(cleanBase64.trim());
-          imageWidget = Image.memory(
-            decoded,
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => const Center(
-              child: Icon(Icons.broken_image_outlined, color: Colors.grey, size: 36),
-            ),
-          );
-        } catch (_) {
-          imageWidget = const Center(
-            child: Icon(Icons.image_not_supported_outlined, color: Colors.grey, size: 36),
-          );
-        }
-      }
-    } else {
-      imageWidget = Container(
-        color: isDark ? AppColors.darkBackground : const Color(0xFFF1F5F9),
-        child: const Center(
-          child: Icon(Icons.photo_outlined, color: Colors.grey, size: 40),
-        ),
-      );
-    }
-
     return AppCard(
       padding: const EdgeInsets.all(18),
       child: Column(
@@ -724,69 +682,15 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
             ],
           ),
           const Divider(height: 20),
-          GestureDetector(
-            onTap: (photoUrl != null && photoUrl.isNotEmpty)
-                ? () {
-                    showDialog(
-                      context: context,
-                      builder: (ctx) => Dialog(
-                        backgroundColor: Colors.transparent,
-                        insetPadding: const EdgeInsets.all(16),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Align(
-                              alignment: Alignment.topRight,
-                              child: IconButton(
-                                icon: const Icon(Icons.close, color: Colors.white, size: 28),
-                                onPressed: () => Navigator.pop(ctx),
-                              ),
-                            ),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: imageWidget,
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }
-                : null,
-            child: ClipRRect(
+          SizedBox(
+            width: double.infinity,
+            height: 200,
+            child: AuthenticatedImageWidget(
+              urlOrBase64: photoUrl,
               borderRadius: BorderRadius.circular(12),
-              child: SizedBox(
-                width: double.infinity,
-                height: 180,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    imageWidget,
-                    if (photoUrl != null && photoUrl.isNotEmpty)
-                      Positioned(
-                        bottom: 8,
-                        right: 8,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.black54,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.zoom_in, color: Colors.white, size: 14),
-                              const SizedBox(width: 4),
-                              Text(
-                                'اضغط للتكبير',
-                                style: GoogleFonts.cairo(color: Colors.white, fontSize: 10),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+              title: 'إثبات استلام الشحنة (${shipment.trackingNumber.isNotEmpty ? shipment.trackingNumber : shipment.name})',
+              heroTag: 'pickup_photo_${shipment.id}',
+              enableZoomOnTap: true,
             ),
           ),
           const SizedBox(height: 12),
