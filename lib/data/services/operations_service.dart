@@ -243,6 +243,8 @@ class OperationsService {
     int? piecesCount,
     List<int>? handlingAlertIds,
     String? notes,
+    String? pickupPhotoBase64,
+    String? pickupPhotoFilename,
   }) async {
     final body = <String, dynamic>{};
     if (shipmentIdOrTracking is int) {
@@ -259,6 +261,12 @@ class OperationsService {
     if (piecesCount != null) body['pieces_count'] = piecesCount;
     if (handlingAlertIds != null) body['handling_alert_ids'] = handlingAlertIds;
     if (notes != null && notes.isNotEmpty) body['notes'] = notes;
+    if (pickupPhotoBase64 != null && pickupPhotoBase64.isNotEmpty) {
+      body['pickup_photo'] = pickupPhotoBase64;
+    }
+    if (pickupPhotoFilename != null && pickupPhotoFilename.isNotEmpty) {
+      body['pickup_photo_filename'] = pickupPhotoFilename;
+    }
 
     final res = await _apiClient.post('/api/v1/ops/shipments/receive', body);
     return res is Map<String, dynamic> ? res : <String, dynamic>{};

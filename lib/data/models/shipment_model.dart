@@ -25,6 +25,8 @@ class ShipmentModel {
   final List<HandlingAlertInfoModel> handlingAlerts;
   final String? notes;
   final LabelInfoModel? label;
+  final bool hasPickupPhoto;
+  final PickupProofModel? pickupProof;
 
   // Fallbacks for direct fields
   final String? _legacyBranchName;
@@ -57,6 +59,8 @@ class ShipmentModel {
     this.handlingAlerts = const [],
     this.notes,
     this.label,
+    this.hasPickupPhoto = false,
+    this.pickupProof,
     String? branchName,
     String? pickupPointName,
     double weight = 1.0,
@@ -177,6 +181,31 @@ class ShipmentModel {
       labelInfo = LabelInfoModel.fromJson(Map<String, dynamic>.from(json['label']));
     }
 
+    // Pickup proof & photo
+    PickupProofModel? proof;
+    if (json['pickup_proof'] is Map<String, dynamic>) {
+      proof = PickupProofModel.fromJson(json['pickup_proof']);
+    } else if (json['pickup_proof'] is Map) {
+      proof = PickupProofModel.fromJson(Map<String, dynamic>.from(json['pickup_proof']));
+    }
+
+    final hasPhoto = json['has_pickup_photo'] == true ||
+        json['has_photo'] == true ||
+        (proof?.hasPhoto ?? false) ||
+        (json['pickup_photo_url'] != null && json['pickup_photo_url'].toString().isNotEmpty) ||
+        (json['pickup_photo'] != null && json['pickup_photo'].toString().isNotEmpty);
+
+    if (proof == null && (hasPhoto || json['pickup_photo_url'] != null || json['pickup_photo'] != null)) {
+      proof = PickupProofModel(
+        hasPhoto: hasPhoto,
+        photoUrl: json['pickup_photo_url'] is String
+            ? json['pickup_photo_url']
+            : (json['pickup_photo'] is String ? json['pickup_photo'] : null),
+        pickupDatetime: json['pickup_datetime'] is String ? json['pickup_datetime'] : null,
+        pickupCourier: json['pickup_courier'] is String ? json['pickup_courier'] : null,
+      );
+    }
+
     return ShipmentModel(
       id: json['id'] is int ? json['id'] : int.tryParse(json['id']?.toString() ?? '') ?? 0,
       name: json['name']?.toString() ?? '',
@@ -201,6 +230,8 @@ class ShipmentModel {
       handlingAlerts: alertsList,
       notes: json['notes'] is String ? json['notes'] : null,
       label: labelInfo,
+      hasPickupPhoto: hasPhoto,
+      pickupProof: proof,
       branchName: legacyBranch,
       pickupPointName: legacyPp,
       weight: parseDouble(json['weight'], packageSpecs?.weight ?? 1.0),
@@ -233,6 +264,8 @@ class ShipmentModel {
     'handling_alerts': handlingAlerts.map((a) => a.toJson()).toList(),
     'notes': notes,
     'label': label?.toJson(),
+    'has_pickup_photo': hasPickupPhoto,
+    'pickup_proof': pickupProof?.toJson(),
     'weight': weight,
     'pieces_count': piecesCount,
     'content_description': contentDescription,
@@ -468,6 +501,37 @@ class LabelInfoModel {
     'label_url': labelUrl,
     'label_pdf_base64': labelPdfBase64,
     'content_type': contentType,
+  };
+}
+
+class PickupProofModel {
+  final bool hasPhoto;
+  final String? photoUrl;
+  final String? pickupDatetime;
+  final String? pickupCourier;
+
+  PickupProofModel({
+    this.hasPhoto = false,
+    this.photoUrl,
+    this.pickupDatetime,
+    this.pickupCourier,
+  });
+
+  factory PickupProofModel.fromJson(Map<String, dynamic> json) {
+    final photo = json['photo_url'] is String ? json['photo_url'] : (json['photo'] is String ? json['photo'] : null);
+    return PickupProofModel(
+      hasPhoto: json['has_photo'] == true || (photo != null && (photo as String).isNotEmpty),
+      photoUrl: photo,
+      pickupDatetime: json['pickup_datetime'] is String ? json['pickup_datetime'] : null,
+      pickupCourier: json['pickup_courier'] is String ? json['pickup_courier'] : null,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'has_photo': hasPhoto,
+    'photo_url': photoUrl,
+    'pickup_datetime': pickupDatetime,
+    'pickup_courier': pickupCourier,
   };
 }
 

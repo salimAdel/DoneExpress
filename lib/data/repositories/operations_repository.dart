@@ -39,6 +39,8 @@ class OperationsRepository {
     int? piecesCount,
     List<int>? handlingAlertIds,
     String? notes,
+    String? pickupPhotoBase64,
+    String? pickupPhotoFilename,
   }) {
     return _service.receiveShipment(
       shipmentIdOrTracking: shipmentIdOrTracking,
@@ -49,6 +51,8 @@ class OperationsRepository {
       piecesCount: piecesCount,
       handlingAlertIds: handlingAlertIds,
       notes: notes,
+      pickupPhotoBase64: pickupPhotoBase64,
+      pickupPhotoFilename: pickupPhotoFilename,
     );
   }
 

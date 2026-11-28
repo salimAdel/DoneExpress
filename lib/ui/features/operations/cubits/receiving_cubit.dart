@@ -117,6 +117,8 @@ class ReceivingCubit extends Cubit<ReceivingState> {
     int? piecesCount,
     List<int>? handlingAlertIds,
     String? notes,
+    String? pickupPhotoBase64,
+    String? pickupPhotoFilename,
   }) async {
     if (state.isLoading) return false;
     emit(state.copyWith(isLoading: true, clearError: true));
@@ -131,6 +133,8 @@ class ReceivingCubit extends Cubit<ReceivingState> {
         piecesCount: piecesCount,
         handlingAlertIds: handlingAlertIds,
         notes: notes,
+        pickupPhotoBase64: pickupPhotoBase64,
+        pickupPhotoFilename: pickupPhotoFilename,
       );
       await loadPendingShipments(showLoader: false);
       return true;

@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_colors.dart';
@@ -200,6 +202,12 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                         // 5. Package Specifications Card
                         _buildPackageSpecsCard(shipment, isDark),
                         const SizedBox(height: 14),
+
+                        // Proof of Pickup Card (if available)
+                        if (shipment.hasPickupPhoto || (shipment.pickupProof != null && (shipment.pickupProof!.photoUrl != null || shipment.pickupProof!.hasPhoto))) ...[
+                          _buildPickupProofCard(shipment, isDark),
+                          const SizedBox(height: 14),
+                        ],
 
                         // 6. Financial Breakdown Card
                         _buildFinancialsCard(shipment, isDark),
@@ -629,6 +637,163 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
               }).toList(),
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  // Proof of Pickup Card
+  Widget _buildPickupProofCard(ShipmentModel shipment, bool isDark) {
+    final proof = shipment.pickupProof;
+    final photoUrl = proof?.photoUrl;
+    final courierName = proof?.pickupCourier ?? shipment.couriers?.pickupCourier?.name;
+    final pickupDatetime = proof?.pickupDatetime;
+
+    Widget imageWidget;
+    if (photoUrl != null && photoUrl.isNotEmpty) {
+      if (photoUrl.startsWith('http://') || photoUrl.startsWith('https://')) {
+        imageWidget = Image.network(
+          photoUrl,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => const Center(
+            child: Icon(Icons.broken_image_outlined, color: Colors.grey, size: 36),
+          ),
+          loadingBuilder: (_, child, loadingProgress) {
+            if (loadingProgress == null) return child;
+            return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+          },
+        );
+      } else {
+        try {
+          String cleanBase64 = photoUrl;
+          if (cleanBase64.contains(',')) {
+            cleanBase64 = cleanBase64.split(',').last;
+          }
+          final decoded = base64Decode(cleanBase64.trim());
+          imageWidget = Image.memory(
+            decoded,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => const Center(
+              child: Icon(Icons.broken_image_outlined, color: Colors.grey, size: 36),
+            ),
+          );
+        } catch (_) {
+          imageWidget = const Center(
+            child: Icon(Icons.image_not_supported_outlined, color: Colors.grey, size: 36),
+          );
+        }
+      }
+    } else {
+      imageWidget = Container(
+        color: isDark ? AppColors.darkBackground : const Color(0xFFF1F5F9),
+        child: const Center(
+          child: Icon(Icons.photo_outlined, color: Colors.grey, size: 40),
+        ),
+      );
+    }
+
+    return AppCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.camera_alt_outlined, color: AppColors.primary, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                'إثبات استلام الشحنة (صورة البكج)',
+                style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.bold),
+              ),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.success.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'تم التحقق',
+                  style: GoogleFonts.cairo(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.success,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const Divider(height: 20),
+          GestureDetector(
+            onTap: (photoUrl != null && photoUrl.isNotEmpty)
+                ? () {
+                    showDialog(
+                      context: context,
+                      builder: (ctx) => Dialog(
+                        backgroundColor: Colors.transparent,
+                        insetPadding: const EdgeInsets.all(16),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Align(
+                              alignment: Alignment.topRight,
+                              child: IconButton(
+                                icon: const Icon(Icons.close, color: Colors.white, size: 28),
+                                onPressed: () => Navigator.pop(ctx),
+                              ),
+                            ),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: imageWidget,
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
+                : null,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                width: double.infinity,
+                height: 180,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    imageWidget,
+                    if (photoUrl != null && photoUrl.isNotEmpty)
+                      Positioned(
+                        bottom: 8,
+                        right: 8,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.black54,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.zoom_in, color: Colors.white, size: 14),
+                              const SizedBox(width: 4),
+                              Text(
+                                'اضغط للتكبير',
+                                style: GoogleFonts.cairo(color: Colors.white, fontSize: 10),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (courierName != null && courierName.isNotEmpty)
+            _buildDetailRow('المندوب المستلم:', courierName, isDark),
+          if (pickupDatetime != null && pickupDatetime.isNotEmpty)
+            _buildDetailRow('وقت الاستلام:', pickupDatetime, isDark),
         ],
       ),
     );
@@ -1121,6 +1286,9 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
     final notesController = TextEditingController();
     final selectedAlertIds = <int>{...shipment.handlingAlerts.map((a) => a.id)};
     bool isSubmitting = false;
+    XFile? pickedPhoto;
+    String? photoBase64;
+    String? photoFilename;
 
     showModalBottomSheet(
       context: context,
@@ -1282,6 +1450,142 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                       const SizedBox(height: 14),
                     ],
 
+                    // Proof of Pickup Photo
+                    Text(
+                      'إثبات استلام الشحنة (صورة البكج)',
+                      style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 8),
+                    if (pickedPhoto != null) ...[
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: isDark ? AppColors.darkBackground : const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.primary.withValues(alpha: 0.4)),
+                        ),
+                        child: Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: photoBase64 != null
+                                  ? Image.memory(
+                                      base64Decode(photoBase64!),
+                                      width: 60,
+                                      height: 60,
+                                      fit: BoxFit.cover,
+                                    )
+                                  : Container(
+                                      width: 60,
+                                      height: 60,
+                                      color: Colors.grey.shade300,
+                                      child: const Icon(Icons.photo, color: Colors.grey),
+                                    ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    photoFilename ?? 'pickup_photo.jpg',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.cairo(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  Text(
+                                    'تم التقاط الصورة بنجاح',
+                                    style: GoogleFonts.cairo(
+                                      fontSize: 10,
+                                      color: AppColors.success,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline, color: AppColors.error),
+                              tooltip: 'حذف الصورة',
+                              onPressed: () {
+                                setModalState(() {
+                                  pickedPhoto = null;
+                                  photoBase64 = null;
+                                  photoFilename = null;
+                                });
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                              label: Text('الكاميرا', style: GoogleFonts.cairo(fontSize: 12)),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.primary,
+                                side: BorderSide(color: AppColors.primary.withValues(alpha: 0.5)),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                padding: const EdgeInsets.symmetric(vertical: 10),
+                              ),
+                              onPressed: () async {
+                                final picker = ImagePicker();
+                                final image = await picker.pickImage(
+                                  source: ImageSource.camera,
+                                  imageQuality: 80,
+                                  maxWidth: 1280,
+                                );
+                                if (image != null) {
+                                  final bytes = await image.readAsBytes();
+                                  setModalState(() {
+                                    pickedPhoto = image;
+                                    photoBase64 = base64Encode(bytes);
+                                    photoFilename = image.name;
+                                  });
+                                }
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              icon: const Icon(Icons.photo_library_outlined, size: 18),
+                              label: Text('المعرض', style: GoogleFonts.cairo(fontSize: 12)),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.primary,
+                                side: BorderSide(color: AppColors.primary.withValues(alpha: 0.5)),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                padding: const EdgeInsets.symmetric(vertical: 10),
+                              ),
+                              onPressed: () async {
+                                final picker = ImagePicker();
+                                final image = await picker.pickImage(
+                                  source: ImageSource.gallery,
+                                  imageQuality: 80,
+                                  maxWidth: 1280,
+                                );
+                                if (image != null) {
+                                  final bytes = await image.readAsBytes();
+                                  setModalState(() {
+                                    pickedPhoto = image;
+                                    photoBase64 = base64Encode(bytes);
+                                    photoFilename = image.name;
+                                  });
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+
                     AppTextField(
                       label: 'ملاحظات الاستلام',
                       controller: notesController,
@@ -1312,6 +1616,8 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                                   piecesCount: pieces,
                                   handlingAlertIds: selectedAlertIds.isNotEmpty ? selectedAlertIds.toList() : null,
                                   notes: notesController.text.trim(),
+                                  pickupPhotoBase64: photoBase64,
+                                  pickupPhotoFilename: photoFilename,
                                 );
 
                                 if (ctx.mounted) {

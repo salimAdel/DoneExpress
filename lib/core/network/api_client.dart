@@ -16,9 +16,11 @@ class ApiException implements Exception {
 class ApiClient {
   Future<Map<String, String>> _buildHeaders() async {
     final token = await LocalStorage.getToken();
+    final lang = await LocalStorage.getLang();
     final headers = {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
+      'Accept-Language': lang,
     };
     if (token != null && token.isNotEmpty) {
       headers['Authorization'] = 'Bearer $token';

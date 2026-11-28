@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
@@ -54,6 +56,9 @@ class _ReceivingViewState extends State<ReceivingView> {
     final piecesController = TextEditingController(text: shipment.piecesCount.toString());
     final notesController = TextEditingController();
     final selectedAlertIds = <int>{...shipment.handlingAlerts.map((a) => a.id)};
+    XFile? pickedPhoto;
+    String? photoBase64;
+    String? photoFilename;
 
     showModalBottomSheet(
       context: context,
@@ -214,6 +219,142 @@ class _ReceivingViewState extends State<ReceivingView> {
                       const SizedBox(height: 14),
                     ],
 
+                    // Proof of Pickup Photo
+                    Text(
+                      'إثبات استلام الشحنة (صورة البكج)',
+                      style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 8),
+                    if (pickedPhoto != null) ...[
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: isDark ? AppColors.darkBackground : const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.primary.withOpacity(0.4)),
+                        ),
+                        child: Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: photoBase64 != null
+                                  ? Image.memory(
+                                      base64Decode(photoBase64!),
+                                      width: 60,
+                                      height: 60,
+                                      fit: BoxFit.cover,
+                                    )
+                                  : Container(
+                                      width: 60,
+                                      height: 60,
+                                      color: Colors.grey.shade300,
+                                      child: const Icon(Icons.photo, color: Colors.grey),
+                                    ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    photoFilename ?? 'pickup_photo.jpg',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.cairo(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  Text(
+                                    'تم التقاط الصورة بنجاح',
+                                    style: GoogleFonts.cairo(
+                                      fontSize: 10,
+                                      color: AppColors.success,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline, color: AppColors.error),
+                              tooltip: 'حذف الصورة',
+                              onPressed: () {
+                                setModalState(() {
+                                  pickedPhoto = null;
+                                  photoBase64 = null;
+                                  photoFilename = null;
+                                });
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                              label: Text('الكاميرا', style: GoogleFonts.cairo(fontSize: 12)),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.primary,
+                                side: BorderSide(color: AppColors.primary.withOpacity(0.5)),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                padding: const EdgeInsets.symmetric(vertical: 10),
+                              ),
+                              onPressed: () async {
+                                final picker = ImagePicker();
+                                final image = await picker.pickImage(
+                                  source: ImageSource.camera,
+                                  imageQuality: 80,
+                                  maxWidth: 1280,
+                                );
+                                if (image != null) {
+                                  final bytes = await image.readAsBytes();
+                                  setModalState(() {
+                                    pickedPhoto = image;
+                                    photoBase64 = base64Encode(bytes);
+                                    photoFilename = image.name;
+                                  });
+                                }
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              icon: const Icon(Icons.photo_library_outlined, size: 18),
+                              label: Text('المعرض', style: GoogleFonts.cairo(fontSize: 12)),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.primary,
+                                side: BorderSide(color: AppColors.primary.withOpacity(0.5)),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                padding: const EdgeInsets.symmetric(vertical: 10),
+                              ),
+                              onPressed: () async {
+                                final picker = ImagePicker();
+                                final image = await picker.pickImage(
+                                  source: ImageSource.gallery,
+                                  imageQuality: 80,
+                                  maxWidth: 1280,
+                                );
+                                if (image != null) {
+                                  final bytes = await image.readAsBytes();
+                                  setModalState(() {
+                                    pickedPhoto = image;
+                                    photoBase64 = base64Encode(bytes);
+                                    photoFilename = image.name;
+                                  });
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+
                     AppTextField(
                       label: 'ملاحظات الاستلام',
                       controller: notesController,
@@ -239,6 +380,8 @@ class _ReceivingViewState extends State<ReceivingView> {
                           piecesCount: pieces,
                           handlingAlertIds: selectedAlertIds.isNotEmpty ? selectedAlertIds.toList() : null,
                           notes: notesController.text.trim(),
+                          pickupPhotoBase64: photoBase64,
+                          pickupPhotoFilename: photoFilename,
                         );
 
                         if (context.mounted) {

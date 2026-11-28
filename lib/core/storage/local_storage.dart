@@ -6,6 +6,7 @@ class LocalStorage {
   static const String _keyPartner = 'done_partner';
   static const String _keyThemeMode = 'done_theme_mode';
   static const String _keyBaseUrl = 'done_base_url';
+  static const String _keyLang = 'done_lang';
 
   static const String defaultBaseUrl = 'https://ship.doneexpress.com';
   static const String? defaultDb = null;
@@ -50,5 +51,15 @@ class LocalStorage {
   static Future<String?> getThemeMode() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString(_keyThemeMode);
+  }
+
+  static Future<void> saveLang(String lang) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyLang, lang);
+  }
+
+  static Future<String> getLang() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_keyLang) ?? 'ar';
   }
 }

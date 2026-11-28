@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/storage/local_storage.dart';
+import '../../../../core/network/api_client.dart';
 
 class SettingsState {
   final ThemeMode themeMode;
@@ -29,6 +30,8 @@ class SettingsState {
 }
 
 class SettingsCubit extends Cubit<SettingsState> {
+  final ApiClient _apiClient = ApiClient();
+
   SettingsCubit() : super(const SettingsState());
 
   ThemeMode get themeMode => state.themeMode;
@@ -40,7 +43,9 @@ class SettingsCubit extends Cubit<SettingsState> {
     final savedMode = await LocalStorage.getThemeMode();
     final mode = (savedMode == 'light') ? ThemeMode.light : ThemeMode.dark;
     final url = await LocalStorage.getBaseUrl();
-    emit(state.copyWith(themeMode: mode, baseUrl: url));
+    final lang = await LocalStorage.getLang();
+    final locale = lang == 'en' ? const Locale('en') : const Locale('ar');
+    emit(state.copyWith(themeMode: mode, baseUrl: url, locale: locale));
   }
 
   void toggleTheme() {
@@ -57,6 +62,19 @@ class SettingsCubit extends Cubit<SettingsState> {
 
   void setLocale(Locale newLocale) {
     emit(state.copyWith(locale: newLocale));
+  }
+
+  Future<void> setLanguage(String lang) async {
+    // lang: 'ar' or 'en'
+    await LocalStorage.saveLang(lang);
+    final newLocale = lang == 'en' ? const Locale('en') : const Locale('ar');
+    emit(state.copyWith(locale: newLocale));
+    // Notify server
+    try {
+      await _apiClient.put('/api/v1/auth/language', {'lang': lang});
+    } catch (_) {
+      // non-fatal: ignore if request fails (e.g. not logged in)
+    }
   }
 }
 

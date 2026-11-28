@@ -47,6 +47,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>DoneExpress requires camera access to scan shipment barcodes and QR codes for tracking, delivery, and package operations.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>يحتاج تطبيق دن إكسبريس للوصول إلى مكتبة الصور لإرفاق صورة إثبات استلام الشحنة.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

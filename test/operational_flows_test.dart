@@ -110,6 +110,8 @@ class FakeOperationsRepository extends OperationsRepository {
   Map<String, dynamic>? lookupResult;
   bool deliveredCalled = false;
   bool receiveCalled = false;
+  String? lastPickupPhotoBase64;
+  String? lastPickupPhotoFilename;
   String? lastScannedTracking;
   int? lastRemovedShipmentId;
 
@@ -153,8 +155,12 @@ class FakeOperationsRepository extends OperationsRepository {
     int? piecesCount,
     List<int>? handlingAlertIds,
     String? notes,
+    String? pickupPhotoBase64,
+    String? pickupPhotoFilename,
   }) async {
     receiveCalled = true;
+    lastPickupPhotoBase64 = pickupPhotoBase64;
+    lastPickupPhotoFilename = pickupPhotoFilename;
     return {'success': true, 'state': 'received'};
   }
 
@@ -590,16 +596,45 @@ void main() {
       expect(receivingCubit.state.shipments.length, 1);
       expect(receivingCubit.state.shipments.first.trackingNumber, 'TRK-202');
 
-      // Clear search and receive shipment
+      // Clear search and receive shipment with photo proof
       receivingCubit.setSearchQuery('');
       final received = await receivingCubit.receiveShipment(
         shipmentIdOrTracking: 201,
         weight: 3.5,
+        pickupPhotoBase64: 'data:image/jpeg;base64,/9j/4AAQSkZJRg...',
+        pickupPhotoFilename: 'proof_201.jpg',
       );
       expect(received, isTrue);
       expect(opsRepo.receiveCalled, isTrue);
+      expect(opsRepo.lastPickupPhotoBase64, 'data:image/jpeg;base64,/9j/4AAQSkZJRg...');
+      expect(opsRepo.lastPickupPhotoFilename, 'proof_201.jpg');
 
       receivingCubit.close();
+    });
+
+    test('ShipmentModel correctly parses pickup_proof and has_pickup_photo', () {
+      final json = {
+        'id': 301,
+        'name': 'SH/2026/301',
+        'has_pickup_photo': true,
+        'pickup_proof': {
+          'has_photo': true,
+          'photo_url': 'https://api.doneexpress.com/proofs/sh301.jpg',
+          'pickup_datetime': '2026-11-28 14:30:00',
+          'pickup_courier': 'سالم المندوب',
+        },
+      };
+
+      final shipment = ShipmentModel.fromJson(json);
+      expect(shipment.hasPickupPhoto, isTrue);
+      expect(shipment.pickupProof, isNotNull);
+      expect(shipment.pickupProof?.photoUrl, 'https://api.doneexpress.com/proofs/sh301.jpg');
+      expect(shipment.pickupProof?.pickupCourier, 'سالم المندوب');
+
+      final serialized = shipment.toJson();
+      expect(serialized['has_pickup_photo'], isTrue);
+      expect(serialized['pickup_proof'], isNotNull);
+      expect(serialized['pickup_proof']['photo_url'], 'https://api.doneexpress.com/proofs/sh301.jpg');
     });
 
     // -----------------------------------------------------------------------
