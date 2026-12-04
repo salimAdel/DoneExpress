@@ -25,6 +25,7 @@ import 'ui/features/auth/cubits/auth_cubit.dart';
 import 'ui/features/dashboard/cubits/dashboard_cubit.dart';
 import 'ui/features/shipments/cubits/shipments_cubit.dart';
 import 'ui/features/new_shipment/cubits/new_shipment_cubit.dart';
+import 'ui/features/new_shipment/cubits/import_shipment_cubit.dart';
 import 'ui/features/tracking/cubits/tracking_cubit.dart';
 import 'ui/features/calculator/cubits/calculator_cubit.dart';
 import 'ui/features/contract/cubits/contract_cubit.dart';
@@ -45,13 +46,13 @@ void main() async {
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
-    );
+    ).timeout(const Duration(seconds: 5));
     FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
     await NotificationService().initialize(
       onNotificationClick: (payload) {
         NotificationService().handleNotificationClick(payload);
       },
-    );
+    ).timeout(const Duration(seconds: 5));
   } catch (e) {
     debugPrint('Firebase/Notification initialization skipped: $e');
   }
@@ -101,6 +102,12 @@ void main() async {
           ),
           BlocProvider<NewShipmentCubit>(
             create: (_) => NewShipmentCubit(
+              shippingRepository: shippingRepository,
+              metadataRepository: metadataRepository,
+            ),
+          ),
+          BlocProvider<ImportShipmentCubit>(
+            create: (_) => ImportShipmentCubit(
               shippingRepository: shippingRepository,
               metadataRepository: metadataRepository,
             ),

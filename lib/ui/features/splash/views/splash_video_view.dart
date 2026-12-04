@@ -119,7 +119,7 @@ class _SplashVideoViewState extends State<SplashVideoView> {
           children: [
             // Video Player
             if (_isInitialized && _controller != null)
-              Center(
+              SizedBox.expand(
                 child: FittedBox(
                   fit: BoxFit.cover,
                   child: SizedBox(

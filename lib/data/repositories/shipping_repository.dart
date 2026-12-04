@@ -36,6 +36,10 @@ class ShippingRepository {
     }
   }
 
+  Future<List<ShipmentModel>> getAvailableForConsolidation({int? branchId}) {
+    return _shippingService.getAvailableForConsolidation(branchId: branchId);
+  }
+
   Future<ShipmentModel> getShipment(String trackingOrName) async {
     try {
       return await _shippingService.getShipment(trackingOrName);

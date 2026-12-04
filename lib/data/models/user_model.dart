@@ -1,3 +1,58 @@
+class OpsPermissions {
+  final bool canReceive;
+  final bool canDeliver;
+  final bool canManageShelves;
+  final bool canCreateTrip;
+  final bool canDepartArriveTrip;
+  final bool canDeconsolidate;
+  final bool canCloseTrip;
+  final bool canViewAllBranches;
+
+  const OpsPermissions({
+    this.canReceive = true,
+    this.canDeliver = true,
+    this.canManageShelves = true,
+    this.canCreateTrip = true,
+    this.canDepartArriveTrip = true,
+    this.canDeconsolidate = true,
+    this.canCloseTrip = true,
+    this.canViewAllBranches = true,
+  });
+
+  factory OpsPermissions.fromJson(dynamic rawJson) {
+    if (rawJson is! Map) {
+      return const OpsPermissions();
+    }
+    final json = Map<String, dynamic>.from(rawJson);
+    bool parseFlag(String snakeKey, String camelKey) {
+      final val = json.containsKey(snakeKey) ? json[snakeKey] : json[camelKey];
+      return val != false;
+    }
+
+    return OpsPermissions(
+      canReceive: parseFlag('can_receive', 'canReceive'),
+      canDeliver: parseFlag('can_deliver', 'canDeliver'),
+      canManageShelves: parseFlag('can_manage_shelves', 'canManageShelves'),
+      canCreateTrip: parseFlag('can_create_trip', 'canCreateTrip'),
+      canDepartArriveTrip: parseFlag('can_depart_arrive_trip', 'canDepartArriveTrip'),
+      canDeconsolidate: parseFlag('can_deconsolidate', 'canDeconsolidate'),
+      canCloseTrip: parseFlag('can_close_trip', 'canCloseTrip'),
+      canViewAllBranches: parseFlag('can_view_all_branches', 'canViewAllBranches'),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'can_receive': canReceive,
+    'can_deliver': canDeliver,
+    'can_manage_shelves': canManageShelves,
+    'can_create_trip': canCreateTrip,
+    'can_depart_arrive_trip': canDepartArriveTrip,
+    'can_deconsolidate': canDeconsolidate,
+    'can_close_trip': canCloseTrip,
+    'can_view_all_branches': canViewAllBranches,
+  };
+}
+
 class UserModel {
   final int id;
   final String name;
@@ -6,6 +61,9 @@ class UserModel {
   final String? phone;
   final String userType;
   final PartnerModel? partner;
+  final String? role;
+  final bool isHq;
+  final OpsPermissions permissions;
 
   UserModel({
     required this.id,
@@ -15,6 +73,9 @@ class UserModel {
     this.phone,
     this.userType = 'customer',
     this.partner,
+    this.role,
+    this.isHq = false,
+    this.permissions = const OpsPermissions(),
   });
 
   bool get isEmployee =>
@@ -45,6 +106,10 @@ class UserModel {
         .toString()
         .toLowerCase();
 
+    final rawRole = userMap['role'] ?? json['role'];
+    final rawIsHq = userMap['is_hq'] ?? userMap['isHq'] ?? json['is_hq'] ?? json['isHq'];
+    final rawPermissions = userMap['permissions'] ?? json['permissions'];
+
     return UserModel(
       id: id,
       name: userMap['name']?.toString() ?? '',
@@ -53,6 +118,35 @@ class UserModel {
       phone: userMap['phone'] is String ? userMap['phone'] : null,
       userType: rawType.isNotEmpty ? rawType : 'customer',
       partner: partnerMap != null ? PartnerModel.fromJson(partnerMap) : null,
+      role: rawRole is String && rawRole.isNotEmpty ? rawRole : null,
+      isHq: rawIsHq == true,
+      permissions: OpsPermissions.fromJson(rawPermissions),
+    );
+  }
+
+  UserModel copyWith({
+    int? id,
+    String? name,
+    String? login,
+    String? email,
+    String? phone,
+    String? userType,
+    PartnerModel? partner,
+    String? role,
+    bool? isHq,
+    OpsPermissions? permissions,
+  }) {
+    return UserModel(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      login: login ?? this.login,
+      email: email ?? this.email,
+      phone: phone ?? this.phone,
+      userType: userType ?? this.userType,
+      partner: partner ?? this.partner,
+      role: role ?? this.role,
+      isHq: isHq ?? this.isHq,
+      permissions: permissions ?? this.permissions,
     );
   }
 
@@ -64,6 +158,9 @@ class UserModel {
     'phone': phone,
     'user_type': userType,
     'partner': partner?.toJson(),
+    'role': role,
+    'is_hq': isHq,
+    'permissions': permissions.toJson(),
   };
 }
 

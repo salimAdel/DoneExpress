@@ -117,14 +117,15 @@ class OperationsHubView extends StatelessWidget {
                   color: Colors.deepPurple.shade600,
                   onTap: () => context.push('/ops/shipments'),
                 ),
-                _buildActionCard(
-                  context,
-                  title: 'استلام الشحنات والبكجات',
-                  subtitle: 'استلام قيد الانتظار وتصنيف الطرود',
-                  icon: Icons.inventory_2_outlined,
-                  color: Colors.blue.shade700,
-                  onTap: () => context.go('/ops/receive'),
-                ),
+                if (user?.permissions.canReceive ?? true)
+                  _buildActionCard(
+                    context,
+                    title: 'استلام الشحنات والبكجات',
+                    subtitle: 'استلام قيد الانتظار وتصنيف الطرود',
+                    icon: Icons.inventory_2_outlined,
+                    color: Colors.blue.shade700,
+                    onTap: () => context.go('/ops/receive'),
+                  ),
                 _buildActionCard(
                   context,
                   title: 'رحلات النقل والتجميع',
@@ -141,14 +142,15 @@ class OperationsHubView extends StatelessWidget {
                   color: Colors.teal.shade700,
                   onTap: () => context.push('/ops/lookup'),
                 ),
-                _buildActionCard(
-                  context,
-                  title: 'تسليم مباشر للعميل',
-                  subtitle: 'تسليم يدوي وتحصيل المبالغ COD',
-                  icon: Icons.handshake_outlined,
-                  color: Colors.green.shade700,
-                  onTap: () => context.go('/ops/deliver'),
-                ),
+                if (user?.permissions.canDeliver ?? true)
+                  _buildActionCard(
+                    context,
+                    title: 'تسليم مباشر للعميل',
+                    subtitle: 'تسليم يدوي وتحصيل المبالغ COD',
+                    icon: Icons.handshake_outlined,
+                    color: Colors.green.shade700,
+                    onTap: () => context.go('/ops/deliver'),
+                  ),
               ],
             ),
           ],

@@ -32,7 +32,9 @@ class _NewShipmentWizardViewState extends State<NewShipmentWizardView> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<NewShipmentViewModel>().initialize();
+      final vm = context.read<NewShipmentViewModel>();
+      vm.initialize();
+      vm.loadAvailableForConsolidation();
     });
   }
 
@@ -131,6 +133,16 @@ class _NewShipmentWizardViewState extends State<NewShipmentWizardView> {
     return Scaffold(
       appBar: AppBar(
         title: Text('إصدار شحنة جديدة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+        actions: [
+          TextButton.icon(
+            onPressed: () => context.push('/shipments/import'),
+            icon: const Icon(Icons.move_to_inbox_outlined, size: 18),
+            label: Text(
+              'شحنة استيراد',
+              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
       ),
       body: vm.isLoading && vm.allowedBranches == null
           ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
@@ -415,6 +427,39 @@ class _NewShipmentWizardViewState extends State<NewShipmentWizardView> {
             ],
           ),
         ),
+        if (vm.state.isLoadingConsolidated) ...[
+          const SizedBox(height: 16),
+          const Center(child: CircularProgressIndicator()),
+        ] else if (vm.state.availableConsolidatedShipments.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          Text(
+            'شحنات متاحة للتجميع (اختياري)',
+            style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          AppCard(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Column(
+              children: vm.state.availableConsolidatedShipments.map((s) {
+                final isSelected = vm.state.selectedConsolidatedIds.contains(s.id);
+                return CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: isSelected,
+                  activeColor: AppColors.primary,
+                  title: Text(
+                    s.trackingNumber.isNotEmpty ? s.trackingNumber : s.name,
+                    style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    '${s.originBranch?.name ?? '-'} • ${s.statusLabel}',
+                    style: GoogleFonts.cairo(fontSize: 11, color: Colors.grey),
+                  ),
+                  onChanged: (_) => vm.toggleConsolidatedShipment(s.id),
+                );
+              }).toList(),
+            ),
+          ),
+        ],
       ],
     );
   }

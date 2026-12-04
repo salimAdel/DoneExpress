@@ -39,6 +39,18 @@ class AuthService {
     return UserModel.fromJson(response);
   }
 
+  Future<Map<String, dynamic>> getOpsProfile() async {
+    final response = await _apiClient.get('/api/v1/ops/profile');
+    if (response is Map) {
+      final map = Map<String, dynamic>.from(response);
+      if (map['data'] is Map) {
+        return Map<String, dynamic>.from(map['data']);
+      }
+      return map;
+    }
+    return {};
+  }
+
   Future<void> logout() async {
     try {
       await NotificationService().unregisterToken(_apiClient);

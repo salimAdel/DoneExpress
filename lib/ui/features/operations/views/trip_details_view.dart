@@ -8,6 +8,7 @@ import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/qr_scanner_screen.dart';
+import '../../auth/cubits/auth_cubit.dart';
 import '../view_models/trips_view_model.dart';
 
 class TripDetailsView extends StatefulWidget {
@@ -76,6 +77,11 @@ class _TripDetailsViewState extends State<TripDetailsView> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final vm = context.watch<TripsViewModel>();
+    final permissions = context.watch<AuthViewModel>().user?.permissions;
+    final canCreateTrip = permissions?.canCreateTrip ?? true;
+    final canDepartArriveTrip = permissions?.canDepartArriveTrip ?? true;
+    final canDeconsolidate = permissions?.canDeconsolidate ?? true;
+    final canCloseTrip = permissions?.canCloseTrip ?? true;
     final trip = vm.currentTrip;
     final isKeyboardOpen = MediaQuery.of(context).viewInsets.bottom > 0;
 
@@ -94,7 +100,13 @@ class _TripDetailsViewState extends State<TripDetailsView> {
         ],
       ),
       bottomNavigationBar: (trip != null && !isKeyboardOpen)
-          ? _buildBottomActionBar(context, trip, vm)
+          ? _buildBottomActionBar(
+              context,
+              trip,
+              vm,
+              canDepartArriveTrip: canDepartArriveTrip,
+              canCloseTrip: canCloseTrip,
+            )
           : null,
       body: vm.isLoading && trip == null
           ? const Center(child: CircularProgressIndicator())
@@ -179,8 +191,9 @@ class _TripDetailsViewState extends State<TripDetailsView> {
                       ),
                     ),
 
-                    // Barcode Scanner Field (if active trip)
-                    if (trip.isDraft || trip.isLoaded || trip.isArrived)
+                    // Barcode Scanner Field (if active trip & permitted)
+                    if ((trip.isArrived && canDeconsolidate) ||
+                        ((trip.isDraft || trip.isLoaded) && canCreateTrip))
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         child: AppTextField(
@@ -245,7 +258,7 @@ class _TripDetailsViewState extends State<TripDetailsView> {
                         separatorBuilder: (_, __) => const SizedBox(height: 8),
                         itemBuilder: (context, index) {
                           final line = trip.lines[index];
-                          return _buildLineCard(context, trip, line);
+                          return _buildLineCard(context, trip, line, canCreateTrip: canCreateTrip);
                         },
                       ),
                   ],
@@ -272,7 +285,12 @@ class _TripDetailsViewState extends State<TripDetailsView> {
     );
   }
 
-  Widget _buildLineCard(BuildContext context, TripModel trip, TripLineModel line) {
+  Widget _buildLineCard(
+    BuildContext context,
+    TripModel trip,
+    TripLineModel line, {
+    required bool canCreateTrip,
+  }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final vm = context.read<TripsViewModel>();
 
@@ -327,7 +345,7 @@ class _TripDetailsViewState extends State<TripDetailsView> {
                 style: GoogleFonts.cairo(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.success),
               ),
             )
-          else if (trip.isDraft)
+          else if (trip.isDraft && canCreateTrip)
             IconButton(
               icon: const Icon(Icons.delete_outline, color: AppColors.error, size: 20),
               onPressed: () async {
@@ -346,10 +364,24 @@ class _TripDetailsViewState extends State<TripDetailsView> {
     );
   }
 
-  Widget _buildBottomActionBar(BuildContext context, TripModel trip, TripsViewModel vm) {
+  Widget _buildBottomActionBar(
+    BuildContext context,
+    TripModel trip,
+    TripsViewModel vm, {
+    required bool canDepartArriveTrip,
+    required bool canCloseTrip,
+  }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     if (trip.isClosed || trip.state == 'cancelled') return const SizedBox.shrink();
+
+    final showDepart = (trip.isDraft || trip.isLoaded) && canDepartArriveTrip;
+    final showArrive = trip.isInTransit && canDepartArriveTrip;
+    final showClose = trip.isArrived && canCloseTrip;
+
+    if (!showDepart && !showArrive && !showClose) {
+      return const SizedBox.shrink();
+    }
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -362,7 +394,7 @@ class _TripDetailsViewState extends State<TripDetailsView> {
       child: SafeArea(
         child: Row(
           children: [
-            if (trip.isDraft || trip.isLoaded)
+            if (showDepart)
               Expanded(
                 child: AppButton(
                   text: 'انطلاق الرحلة 🚚',
@@ -380,7 +412,7 @@ class _TripDetailsViewState extends State<TripDetailsView> {
                   },
                 ),
               ),
-            if (trip.isInTransit)
+            if (showArrive)
               Expanded(
                 child: AppButton(
                   text: 'تأكيد وصول الرحلة للفرع 🏁',
@@ -398,7 +430,7 @@ class _TripDetailsViewState extends State<TripDetailsView> {
                   },
                 ),
               ),
-            if (trip.isArrived) ...[
+            if (showClose) ...[
               Expanded(
                 child: AppButton(
                   text: 'إغلاق الرحلة بالكامل ✔️',

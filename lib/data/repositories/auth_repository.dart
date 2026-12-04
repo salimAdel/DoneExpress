@@ -30,6 +30,8 @@ class AuthRepository {
       _currentUser = await _authService.getProfile();
     }
 
+    _currentUser = await _enrichWithOpsProfile(_currentUser!);
+
     // Register FCM device token with backend and subscribe to role-based topics
     try {
       await NotificationService().registerTokenWithBackend(
@@ -52,7 +54,7 @@ class AuthRepository {
         _currentUser = null;
         return null;
       }
-      _currentUser = user;
+      _currentUser = await _enrichWithOpsProfile(user);
 
       // Ensure device token registered and topic subscriptions synced for active session
       try {
@@ -90,6 +92,25 @@ class AuthRepository {
     } finally {
       _currentUser = null;
       await LocalStorage.clearAuth();
+    }
+  }
+
+  Future<UserModel> _enrichWithOpsProfile(UserModel user) async {
+    try {
+      final opsData = await _authService.getOpsProfile();
+      if (opsData.isEmpty) return user;
+      final role = opsData['role'] is String && (opsData['role'] as String).isNotEmpty
+          ? opsData['role'] as String
+          : user.role;
+      final isHq = (opsData['is_hq'] ?? opsData['isHq']) == true;
+      final permissions = OpsPermissions.fromJson(opsData['permissions']);
+      return user.copyWith(
+        role: role,
+        isHq: isHq,
+        permissions: permissions,
+      );
+    } catch (_) {
+      return user;
     }
   }
 }

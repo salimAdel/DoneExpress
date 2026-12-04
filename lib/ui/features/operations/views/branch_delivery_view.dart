@@ -8,6 +8,7 @@ import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/qr_scanner_screen.dart';
+import '../../auth/cubits/auth_cubit.dart';
 import '../view_models/delivery_view_model.dart';
 
 class BranchDeliveryView extends StatefulWidget {
@@ -39,6 +40,7 @@ class _BranchDeliveryViewState extends State<BranchDeliveryView> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final vm = context.watch<DeliveryViewModel>();
+    final canDeliver = context.watch<AuthViewModel>().user?.permissions.canDeliver ?? true;
     final s = vm.shipment;
     final codAmount = s?.financials?.codAmount ?? 0.0;
     final hasCod = codAmount > 0;
@@ -215,32 +217,33 @@ class _BranchDeliveryViewState extends State<BranchDeliveryView> {
                     ),
                     const SizedBox(height: 20),
 
-                    AppButton(
-                      text: 'تأكيد تسليم الشحنة للعميل',
-                      icon: Icons.check_circle,
-                      onPressed: () async {
-                        final ok = await vm.deliverShipment(notes: _notesController.text.trim());
-                        if (context.mounted) {
-                          if (ok) {
-                            _searchController.clear();
-                            _notesController.clear();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('تم تسليم الشحنة للعميل بنجاح وتسجيل العملية', style: GoogleFonts.cairo()),
-                                backgroundColor: AppColors.success,
-                              ),
-                            );
-                          } else {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(vm.errorMessage ?? 'فشل تسليم الشحنة', style: GoogleFonts.cairo()),
-                                backgroundColor: AppColors.error,
-                              ),
-                            );
+                    if (canDeliver)
+                      AppButton(
+                        text: 'تأكيد تسليم الشحنة للعميل',
+                        icon: Icons.check_circle,
+                        onPressed: () async {
+                          final ok = await vm.deliverShipment(notes: _notesController.text.trim());
+                          if (context.mounted) {
+                            if (ok) {
+                              _searchController.clear();
+                              _notesController.clear();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('تم تسليم الشحنة للعميل بنجاح وتسجيل العملية', style: GoogleFonts.cairo()),
+                                  backgroundColor: AppColors.success,
+                                ),
+                              );
+                            } else {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(vm.errorMessage ?? 'فشل تسليم الشحنة', style: GoogleFonts.cairo()),
+                                  backgroundColor: AppColors.error,
+                                ),
+                              );
+                            }
                           }
-                        }
-                      },
-                    ),
+                        },
+                      ),
                   ],
                 ),
               ),

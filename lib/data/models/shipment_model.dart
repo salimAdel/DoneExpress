@@ -1,5 +1,28 @@
 import 'safe_parser.dart';
 
+class ChildShipmentModel {
+  final int id;
+  final String name;
+  final String trackingNumber;
+  final String state;
+
+  ChildShipmentModel({
+    required this.id,
+    required this.name,
+    required this.trackingNumber,
+    required this.state,
+  });
+
+  factory ChildShipmentModel.fromJson(Map<String, dynamic> json) {
+    return ChildShipmentModel(
+      id: json['id'] is int ? json['id'] : int.tryParse(json['id']?.toString() ?? '') ?? 0,
+      name: json['name']?.toString() ?? '',
+      trackingNumber: json['tracking_number']?.toString() ?? json['name']?.toString() ?? '',
+      state: json['state']?.toString() ?? '',
+    );
+  }
+}
+
 class ShipmentModel {
   final int id;
   final String name;
@@ -12,6 +35,8 @@ class ShipmentModel {
   final String? deliveryMethodLabel;
   final bool isImport;
   final bool isConsolidated;
+  final int? consolidatedShipmentId;
+  final List<ChildShipmentModel> childShipments;
   final String? createdAt;
 
   final BranchInfoModel? originBranch;
@@ -47,6 +72,8 @@ class ShipmentModel {
     this.deliveryMethodLabel,
     this.isImport = false,
     this.isConsolidated = false,
+    this.consolidatedShipmentId,
+    this.childShipments = const [],
     this.createdAt,
     this.originBranch,
     this.destinationBranch,
@@ -250,6 +277,15 @@ class ShipmentModel {
       deliveryMethodLabel: json['delivery_method_label'] is String ? json['delivery_method_label'] : null,
       isImport: json['is_import'] == true,
       isConsolidated: json['is_consolidated'] == true,
+      consolidatedShipmentId: json['consolidated_shipment_id'] is int
+          ? json['consolidated_shipment_id']
+          : int.tryParse(json['consolidated_shipment_id']?.toString() ?? ''),
+      childShipments: (json['child_shipments'] is List)
+          ? (json['child_shipments'] as List)
+              .whereType<Map>()
+              .map((e) => ChildShipmentModel.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
+          : const [],
       createdAt: json['created_at'] is String ? json['created_at'] : null,
       originBranch: originB,
       destinationBranch: destB,

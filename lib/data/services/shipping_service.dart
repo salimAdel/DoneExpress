@@ -45,6 +45,25 @@ class ShippingService {
     return [];
   }
 
+  Future<List<ShipmentModel>> getAvailableForConsolidation({int? branchId}) async {
+    final query = <String, String>{};
+    if (branchId != null) {
+      query['branch_id'] = branchId.toString();
+    }
+    final response = await _apiClient.get(
+      '/api/v1/store/shipments/available-for-consolidation',
+      queryParams: query.isNotEmpty ? query : null,
+    );
+    if (response is List) {
+      return response.map((item) => ShipmentModel.fromJson(item)).toList();
+    } else if (response is Map && response['shipments'] is List) {
+      return (response['shipments'] as List).map((item) => ShipmentModel.fromJson(item)).toList();
+    } else if (response is Map && response['data'] is List) {
+      return (response['data'] as List).map((item) => ShipmentModel.fromJson(item)).toList();
+    }
+    return [];
+  }
+
   Future<ShipmentModel> getShipment(String trackingOrName) async {
     final encoded = Uri.encodeComponent(trackingOrName.trim());
     try {

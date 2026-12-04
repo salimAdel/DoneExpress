@@ -184,6 +184,11 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                         _buildHeroHeader(shipment, isDark),
                         const SizedBox(height: 14),
 
+                        if (shipment.childShipments.isNotEmpty) ...[
+                          _buildChildShipmentsCard(shipment, isDark),
+                          const SizedBox(height: 14),
+                        ],
+
                         // 2. Route & Location Card
                         _buildRouteCard(shipment, isDark),
                         const SizedBox(height: 14),
@@ -236,6 +241,55 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
     );
   }
 
+  Widget _buildChildShipmentsCard(ShipmentModel shipment, bool isDark) {
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.layers_outlined, size: 18, color: AppColors.primary),
+              const SizedBox(width: 8),
+              Text(
+                'الشحنات المجمعة (${shipment.childShipments.length})',
+                style: GoogleFonts.cairo(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          const Divider(height: 20),
+          ...shipment.childShipments.map((child) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    child.trackingNumber.isNotEmpty ? child.trackingNumber : child.name,
+                    style: GoogleFonts.cairo(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    child.state,
+                    style: GoogleFonts.cairo(
+                      fontSize: 12,
+                      color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
   // 1. Hero Header
   Widget _buildHeroHeader(ShipmentModel shipment, bool isDark) {
     return AppCard(
@@ -259,6 +313,24 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
+                    if (shipment.isConsolidated) ...[
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          'شحنة تجميعية',
+                          style: GoogleFonts.cairo(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 2),
                     Row(
                       children: [
