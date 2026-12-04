@@ -179,6 +179,16 @@ class _DashboardViewState extends State<DashboardView> {
                   Expanded(
                     child: _buildQuickActionButton(
                       context,
+                      title: 'شحنة استيراد',
+                      icon: Icons.move_to_inbox_outlined,
+                      color: Colors.deepPurple,
+                      onTap: () => context.push('/shipments/import'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _buildQuickActionButton(
+                      context,
                       title: AppStrings.tracking,
                       icon: Icons.radar_outlined,
                       color: Colors.blue,

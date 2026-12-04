@@ -12,6 +12,7 @@ import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/qr_scanner_screen.dart';
+import '../../auth/cubits/auth_cubit.dart';
 import '../view_models/receiving_view_model.dart';
 
 class ReceivingView extends StatefulWidget {
@@ -28,7 +29,12 @@ class _ReceivingViewState extends State<ReceivingView> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<ReceivingViewModel>().initialize();
+      final user = context.read<AuthCubit>().state.user;
+      context.read<ReceivingViewModel>().initialize(
+        canViewAllBranches: user != null && (user.isHq || user.permissions.canViewAllBranches),
+        userBranchId: user?.partner?.branchId,
+        userBranchName: user?.partner?.branchName,
+      );
     });
   }
 
@@ -463,6 +469,64 @@ class _ReceivingViewState extends State<ReceivingView> {
                       _buildFilterChip(context, 'شحنات محلية 🚚', vm.filterIsImport == false, () => vm.setFilterImport(false)),
                     ],
                   ),
+                  const SizedBox(height: 10),
+                  if (vm.canViewAllBranches)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: isDark ? AppColors.darkBackground : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: isDark ? AppColors.darkBorder : AppColors.lightBorder),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<int?>(
+                          value: vm.branches.any((b) => b.id == vm.selectedBranchId)
+                              ? vm.selectedBranchId
+                              : null,
+                          isExpanded: true,
+                          icon: const Icon(Icons.store_mall_directory_outlined, size: 18),
+                          items: [
+                            DropdownMenuItem<int?>(
+                              value: null,
+                              child: Text('جميع الفروع', style: GoogleFonts.cairo(fontSize: 13)),
+                            ),
+                            ...vm.branches.map((branch) => DropdownMenuItem<int?>(
+                                  value: branch.id,
+                                  child: Text(branch.name, style: GoogleFonts.cairo(fontSize: 13)),
+                                )),
+                          ],
+                          onChanged: (branchId) => vm.setSelectedBranch(branchId),
+                        ),
+                      ),
+                    )
+                  else
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppColors.primary.withOpacity(0.3)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.store_outlined, size: 15, color: AppColors.primary),
+                            const SizedBox(width: 6),
+                            Text(
+                              vm.lockedBranchName ??
+                                  (vm.lockedBranchId != null ? 'فرع #${vm.lockedBranchId}' : 'الفرع الحالي'),
+                              style: GoogleFonts.cairo(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -601,15 +665,28 @@ class _ReceivingViewState extends State<ReceivingView> {
                   ),
                 ),
               ),
-              if (s.destinationBranch != null) ...[
-                Icon(Icons.arrow_forward, size: 12, color: Colors.grey.shade400),
-                const SizedBox(width: 4),
-                Text(
-                  s.destinationBranch!.name,
-                  style: GoogleFonts.cairo(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.primary,
+              if (s.branchName != null && s.branchName!.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.store_outlined, size: 12, color: AppColors.primary),
+                      const SizedBox(width: 4),
+                      Text(
+                        s.branchName!,
+                        style: GoogleFonts.cairo(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],

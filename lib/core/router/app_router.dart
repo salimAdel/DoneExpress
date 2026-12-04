@@ -6,6 +6,7 @@ import '../../ui/features/dashboard/views/dashboard_view.dart';
 import '../../ui/features/shipments/views/shipments_list_view.dart';
 import '../../ui/features/shipments/views/shipment_details_view.dart';
 import '../../ui/features/new_shipment/views/new_shipment_wizard_view.dart';
+import '../../ui/features/new_shipment/views/import_shipment_wizard_view.dart';
 import '../../ui/features/tracking/views/tracking_view.dart';
 import '../../ui/features/calculator/views/calculator_view.dart';
 import '../../ui/features/contract/views/contract_view.dart';
@@ -251,6 +252,11 @@ GoRouter createRouter(AuthCubit authCubit) {
       ),
 
       // Customer Detail and Secondary Screens
+      GoRoute(
+        path: '/shipments/import',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const ImportShipmentWizardView(),
+      ),
       GoRoute(
         path: '/shipment-details/:name',
         parentNavigatorKey: rootNavigatorKey,

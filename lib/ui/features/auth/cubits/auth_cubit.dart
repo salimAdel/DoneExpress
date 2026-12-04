@@ -17,6 +17,9 @@ class AuthState {
   bool get isAuthenticated => user != null && user!.id > 0;
   bool get isEmployee => user != null && user!.id > 0 && user!.isEmployee;
   bool get isCustomer => !isEmployee;
+  String? get role => user?.role;
+  bool get isHq => user?.isHq ?? false;
+  OpsPermissions get permissions => user?.permissions ?? const OpsPermissions();
 
   AuthState copyWith({
     UserModel? user,
@@ -44,6 +47,9 @@ class AuthCubit extends Cubit<AuthState> {
   bool get isAuthenticated => state.isAuthenticated;
   bool get isEmployee => state.isEmployee;
   bool get isCustomer => state.isCustomer;
+  String? get role => state.role;
+  bool get isHq => state.isHq;
+  OpsPermissions get permissions => state.permissions;
   bool get isLoading => state.isLoading;
   String? get errorMessage => state.errorMessage;
 

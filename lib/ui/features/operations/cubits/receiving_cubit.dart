@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../data/models/branch_model.dart';
 import '../../../../data/models/shipment_model.dart';
 import '../../../../data/models/package_type_model.dart';
 import '../../../../data/repositories/operations_repository.dart';
@@ -9,6 +10,11 @@ class ReceivingState {
   final List<ShipmentModel> shipments;
   final List<PackageTypeModel> packageTypes;
   final List<Map<String, dynamic>> handlingAlerts;
+  final List<BranchModel> branches;
+  final int? selectedBranchId;
+  final bool canViewAllBranches;
+  final int? lockedBranchId;
+  final String? lockedBranchName;
   final bool? filterIsImport;
   final String searchQuery;
 
@@ -18,6 +24,11 @@ class ReceivingState {
     this.shipments = const [],
     this.packageTypes = const [],
     this.handlingAlerts = const [],
+    this.branches = const [],
+    this.selectedBranchId,
+    this.canViewAllBranches = false,
+    this.lockedBranchId,
+    this.lockedBranchName,
     this.filterIsImport,
     this.searchQuery = '',
   });
@@ -29,6 +40,12 @@ class ReceivingState {
     List<ShipmentModel>? shipments,
     List<PackageTypeModel>? packageTypes,
     List<Map<String, dynamic>>? handlingAlerts,
+    List<BranchModel>? branches,
+    int? selectedBranchId,
+    bool clearSelectedBranch = false,
+    bool? canViewAllBranches,
+    int? lockedBranchId,
+    String? lockedBranchName,
     bool? filterIsImport,
     bool clearFilterImport = false,
     String? searchQuery,
@@ -39,6 +56,11 @@ class ReceivingState {
       shipments: shipments ?? this.shipments,
       packageTypes: packageTypes ?? this.packageTypes,
       handlingAlerts: handlingAlerts ?? this.handlingAlerts,
+      branches: branches ?? this.branches,
+      selectedBranchId: clearSelectedBranch ? null : (selectedBranchId ?? this.selectedBranchId),
+      canViewAllBranches: canViewAllBranches ?? this.canViewAllBranches,
+      lockedBranchId: lockedBranchId ?? this.lockedBranchId,
+      lockedBranchName: lockedBranchName ?? this.lockedBranchName,
       filterIsImport: clearFilterImport ? null : (filterIsImport ?? this.filterIsImport),
       searchQuery: searchQuery ?? this.searchQuery,
     );
@@ -57,14 +79,39 @@ class ReceivingCubit extends Cubit<ReceivingState> {
   List<ShipmentModel> get shipments => state.shipments;
   List<PackageTypeModel> get packageTypes => state.packageTypes;
   List<Map<String, dynamic>> get handlingAlerts => state.handlingAlerts;
+  List<BranchModel> get branches => state.branches;
+  int? get selectedBranchId => state.selectedBranchId;
+  bool get canViewAllBranches => state.canViewAllBranches;
+  int? get lockedBranchId => state.lockedBranchId;
+  String? get lockedBranchName => state.lockedBranchName;
   bool? get filterIsImport => state.filterIsImport;
   String get searchQuery => state.searchQuery;
 
-  Future<void> initialize() async {
+  Future<void> initialize({
+    bool canViewAllBranches = false,
+    int? userBranchId,
+    String? userBranchName,
+  }) async {
+    emit(state.copyWith(
+      canViewAllBranches: canViewAllBranches,
+      lockedBranchId: canViewAllBranches ? null : userBranchId,
+      lockedBranchName: canViewAllBranches ? null : userBranchName,
+      selectedBranchId: canViewAllBranches ? null : userBranchId,
+      clearSelectedBranch: canViewAllBranches,
+    ));
+
     await Future.wait([
+      if (canViewAllBranches) loadBranches(),
       loadPendingShipments(),
       loadMetadata(),
     ]);
+  }
+
+  Future<void> loadBranches() async {
+    try {
+      final branches = await _repository.getBranches();
+      emit(state.copyWith(branches: branches));
+    } catch (_) {}
   }
 
   Future<void> loadMetadata() async {
@@ -85,6 +132,7 @@ class ReceivingCubit extends Cubit<ReceivingState> {
 
     try {
       final list = await _repository.getPendingReceipt(
+        branchId: state.selectedBranchId,
         isImport: state.filterIsImport,
         search: state.searchQuery.isNotEmpty ? state.searchQuery : null,
       );
@@ -92,6 +140,16 @@ class ReceivingCubit extends Cubit<ReceivingState> {
     } catch (e) {
       emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
     }
+  }
+
+  void setSelectedBranch(int? branchId) {
+    if (!state.canViewAllBranches) return;
+    if (state.selectedBranchId == branchId) return;
+    emit(state.copyWith(
+      selectedBranchId: branchId,
+      clearSelectedBranch: branchId == null,
+    ));
+    loadPendingShipments();
   }
 
   void setFilterImport(bool? isImport) {

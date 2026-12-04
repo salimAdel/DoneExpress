@@ -6,6 +6,8 @@ import '../../../../core/localization/app_strings.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_text_field.dart';
+import '../../../../data/models/branch_model.dart';
+import '../../../../data/models/pickup_point_model.dart';
 import '../view_models/addresses_view_model.dart';
 
 class AddressesView extends StatefulWidget {
@@ -25,59 +27,12 @@ class _AddressesViewState extends State<AddressesView> {
   }
 
   void _showAddAddressDialog(BuildContext context) {
-    final nameCtrl = TextEditingController();
-    final phoneCtrl = TextEditingController();
-    final streetCtrl = TextEditingController();
-    final cityCtrl = TextEditingController();
-
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
-        decoration: BoxDecoration(
-          color: Theme.of(ctx).scaffoldBackgroundColor,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('إضافة عنوان متجر جديد', style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 16),
-              AppTextField(controller: nameCtrl, label: 'اسم العنوان / الفرع', hint: 'الفرع الرئيسي'),
-              const SizedBox(height: 12),
-              AppTextField(controller: phoneCtrl, label: 'رقم الهاتف', hint: '0501234567', keyboardType: TextInputType.phone),
-              const SizedBox(height: 12),
-              AppTextField(controller: cityCtrl, label: 'المدينة', hint: 'الرياض'),
-              const SizedBox(height: 12),
-              AppTextField(controller: streetCtrl, label: 'تفاصيل الشارع / الحي', hint: 'حي النرجس'),
-              const SizedBox(height: 20),
-              AppButton(
-                text: 'حفظ العنوان',
-                onPressed: () async {
-                  if (nameCtrl.text.trim().isEmpty) return;
-                  await context.read<AddressesViewModel>().createAddress(
-                        name: nameCtrl.text.trim(),
-                        phone: phoneCtrl.text.trim(),
-                        street: streetCtrl.text.trim(),
-                        city: cityCtrl.text.trim(),
-                      );
-                  if (context.mounted) Navigator.pop(ctx);
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    ).whenComplete(() {
-      nameCtrl.dispose();
-      phoneCtrl.dispose();
-      streetCtrl.dispose();
-      cityCtrl.dispose();
-    });
+      builder: (ctx) => _AddAddressSheet(parentContext: context),
+    );
   }
 
   @override
@@ -173,6 +128,193 @@ class _AddressesViewState extends State<AddressesView> {
                       },
                     ),
             ),
+    );
+  }
+}
+
+class _AddAddressSheet extends StatefulWidget {
+  final BuildContext parentContext;
+  const _AddAddressSheet({required this.parentContext});
+
+  @override
+  State<_AddAddressSheet> createState() => _AddAddressSheetState();
+}
+
+class _AddAddressSheetState extends State<_AddAddressSheet> {
+  final _nameCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  final _streetCtrl = TextEditingController();
+  final _cityCtrl = TextEditingController();
+  int? _selectedBranchId;
+  int? _selectedPickupPointId;
+  List<PickupPointModel> _pickupPoints = [];
+  bool _loadingPickupPoints = false;
+  bool _isSubmitting = false;
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _phoneCtrl.dispose();
+    _streetCtrl.dispose();
+    _cityCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _onBranchChanged(int? branchId) async {
+    setState(() {
+      _selectedBranchId = branchId;
+      _selectedPickupPointId = null;
+      _pickupPoints = [];
+      _loadingPickupPoints = branchId != null;
+    });
+    if (branchId != null) {
+      final vm = context.read<AddressesViewModel>();
+      final points = await vm.getPickupPoints(branchId);
+      if (mounted) {
+        setState(() {
+          _pickupPoints = points;
+          _loadingPickupPoints = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final vm = context.watch<AddressesViewModel>();
+    final List<BranchModel> branchList = (vm.branches?.allowedOrigins.isNotEmpty == true)
+        ? vm.branches!.allowedOrigins
+        : (vm.branches?.allowedDestinations ?? []);
+
+    return Container(
+      padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 20),
+      decoration: BoxDecoration(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('إضافة عنوان متجر جديد', style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 16),
+            AppTextField(controller: _nameCtrl, label: 'اسم العنوان / الفرع', hint: 'الفرع الرئيسي'),
+            const SizedBox(height: 12),
+            AppTextField(controller: _phoneCtrl, label: 'رقم الهاتف', hint: '0501234567', keyboardType: TextInputType.phone),
+            const SizedBox(height: 12),
+            AppTextField(controller: _cityCtrl, label: 'المدينة', hint: 'الرياض'),
+            const SizedBox(height: 12),
+            AppTextField(controller: _streetCtrl, label: 'تفاصيل الشارع / الحي', hint: 'حي النرجس'),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<int>(
+              value: _selectedBranchId,
+              decoration: InputDecoration(
+                labelText: 'الفرع *',
+                labelStyle: GoogleFonts.cairo(fontSize: 13),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              ),
+              items: branchList
+                  .map((b) => DropdownMenuItem<int>(
+                        value: b.id,
+                        child: Text(b.name, style: GoogleFonts.cairo(fontSize: 14)),
+                      ))
+                  .toList(),
+              onChanged: _onBranchChanged,
+            ),
+            if (_selectedBranchId != null) ...[
+              const SizedBox(height: 12),
+              if (_loadingPickupPoints)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
+                )
+              else if (_pickupPoints.isNotEmpty)
+                DropdownButtonFormField<int?>(
+                  value: _selectedPickupPointId,
+                  decoration: InputDecoration(
+                    labelText: 'نقطة الاستلام (اختياري)',
+                    labelStyle: GoogleFonts.cairo(fontSize: 13),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  ),
+                  items: [
+                    DropdownMenuItem<int?>(
+                      value: null,
+                      child: Text('بدون نقطة استلام', style: GoogleFonts.cairo(fontSize: 14, color: Colors.grey)),
+                    ),
+                    ..._pickupPoints.map((p) => DropdownMenuItem<int?>(
+                          value: p.id,
+                          child: Text(p.name, style: GoogleFonts.cairo(fontSize: 14)),
+                        )),
+                  ],
+                  onChanged: (val) => setState(() => _selectedPickupPointId = val),
+                ),
+            ],
+            const SizedBox(height: 20),
+            AppButton(
+              text: 'حفظ العنوان',
+              isLoading: _isSubmitting,
+              onPressed: _isSubmitting
+                  ? null
+                  : () async {
+                      if (_nameCtrl.text.trim().isEmpty) {
+                        ScaffoldMessenger.of(widget.parentContext).showSnackBar(
+                          SnackBar(
+                            content: Text('يرجى إدخال اسم العنوان', style: GoogleFonts.cairo()),
+                            backgroundColor: AppColors.error,
+                          ),
+                        );
+                        return;
+                      }
+                      if (_selectedBranchId == null) {
+                        ScaffoldMessenger.of(widget.parentContext).showSnackBar(
+                          SnackBar(
+                            content: Text('يرجى اختيار الفرع', style: GoogleFonts.cairo()),
+                            backgroundColor: AppColors.error,
+                          ),
+                        );
+                        return;
+                      }
+                      setState(() => _isSubmitting = true);
+                      final vm = context.read<AddressesViewModel>();
+                      final success = await vm.createAddress(
+                        name: _nameCtrl.text.trim(),
+                        phone: _phoneCtrl.text.trim(),
+                        street: _streetCtrl.text.trim(),
+                        city: _cityCtrl.text.trim(),
+                        branchId: _selectedBranchId,
+                        pickupPointId: _selectedPickupPointId,
+                      );
+                      if (!mounted) return;
+                      setState(() => _isSubmitting = false);
+                      if (success) {
+                        Navigator.pop(context);
+                        if (widget.parentContext.mounted) {
+                          ScaffoldMessenger.of(widget.parentContext).showSnackBar(
+                            SnackBar(
+                              content: Text('تمت إضافة العنوان بنجاح', style: GoogleFonts.cairo()),
+                              backgroundColor: AppColors.success,
+                            ),
+                          );
+                        }
+                      } else if (widget.parentContext.mounted) {
+                        ScaffoldMessenger.of(widget.parentContext).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              vm.errorMessage ?? 'تعذر إضافة العنوان، يرجى المحاولة مرة أخرى',
+                              style: GoogleFonts.cairo(),
+                            ),
+                            backgroundColor: AppColors.error,
+                          ),
+                        );
+                      }
+                    },
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../data/repositories/metadata_repository.dart';
 import '../../../../data/models/address_model.dart';
 import '../../../../data/models/branch_model.dart';
+import '../../../../data/models/pickup_point_model.dart';
 
 class AddressesState {
   final List<CustomerAddressModel> addresses;
@@ -61,26 +62,39 @@ class AddressesCubit extends Cubit<AddressesState> {
     }
   }
 
+  Future<List<PickupPointModel>> getPickupPoints(int branchId) async {
+    try {
+      return await _metadataRepository.getPickupPoints(branchId: branchId);
+    } catch (_) {
+      return [];
+    }
+  }
+
   Future<bool> createAddress({
     required String name,
     required String phone,
     required String street,
     required String city,
     int? branchId,
+    int? pickupPointId,
     bool isDefault = false,
   }) async {
     if (state.isLoading) return false;
     emit(state.copyWith(isLoading: true, clearError: true));
 
     try {
-      final newAddr = await _metadataRepository.createAddress({
+      final payload = <String, dynamic>{
         'name': name,
         'phone': phone,
         'street': street,
         'city': city,
         'branch_id': branchId,
         'is_default': isDefault,
-      });
+      };
+      if (pickupPointId != null) {
+        payload['pickup_point_id'] = pickupPointId;
+      }
+      final newAddr = await _metadataRepository.createAddress(payload);
       final updated = [newAddr, ...state.addresses];
       emit(state.copyWith(addresses: updated, isLoading: false, clearError: true));
       return true;

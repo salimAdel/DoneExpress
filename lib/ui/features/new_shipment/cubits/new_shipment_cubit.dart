@@ -32,6 +32,9 @@ class NewShipmentState {
   final String shippingCostPayer;
   final PricingCalculationResult? pricingQuote;
   final ShipmentModel? createdShipment;
+  final List<ShipmentModel> availableConsolidatedShipments;
+  final Set<int> selectedConsolidatedIds;
+  final bool isLoadingConsolidated;
 
   const NewShipmentState({
     this.currentStep = 0,
@@ -53,6 +56,9 @@ class NewShipmentState {
     this.shippingCostPayer = 'receiver',
     this.pricingQuote,
     this.createdShipment,
+    this.availableConsolidatedShipments = const [],
+    this.selectedConsolidatedIds = const {},
+    this.isLoadingConsolidated = false,
   });
 
   NewShipmentState copyWith({
@@ -79,6 +85,9 @@ class NewShipmentState {
     bool clearPricingQuote = false,
     ShipmentModel? createdShipment,
     bool clearCreatedShipment = false,
+    List<ShipmentModel>? availableConsolidatedShipments,
+    Set<int>? selectedConsolidatedIds,
+    bool? isLoadingConsolidated,
   }) {
     return NewShipmentState(
       currentStep: currentStep ?? this.currentStep,
@@ -100,6 +109,9 @@ class NewShipmentState {
       shippingCostPayer: shippingCostPayer ?? this.shippingCostPayer,
       pricingQuote: clearPricingQuote ? null : (pricingQuote ?? this.pricingQuote),
       createdShipment: clearCreatedShipment ? null : (createdShipment ?? this.createdShipment),
+      availableConsolidatedShipments: availableConsolidatedShipments ?? this.availableConsolidatedShipments,
+      selectedConsolidatedIds: selectedConsolidatedIds ?? this.selectedConsolidatedIds,
+      isLoadingConsolidated: isLoadingConsolidated ?? this.isLoadingConsolidated,
     );
   }
 }
@@ -248,6 +260,29 @@ class NewShipmentCubit extends Cubit<NewShipmentState> {
     }
   }
 
+  Future<void> loadAvailableForConsolidation({int? branchId}) async {
+    emit(state.copyWith(isLoadingConsolidated: true));
+    try {
+      final list = await _shippingRepository.getAvailableForConsolidation(branchId: branchId);
+      emit(state.copyWith(
+        availableConsolidatedShipments: list,
+        isLoadingConsolidated: false,
+      ));
+    } catch (_) {
+      emit(state.copyWith(isLoadingConsolidated: false));
+    }
+  }
+
+  void toggleConsolidatedShipment(int shipmentId) {
+    final updated = Set<int>.from(state.selectedConsolidatedIds);
+    if (updated.contains(shipmentId)) {
+      updated.remove(shipmentId);
+    } else {
+      updated.add(shipmentId);
+    }
+    emit(state.copyWith(selectedConsolidatedIds: updated));
+  }
+
   Future<bool> submitShipment() async {
     if (state.isLoading) return false;
 
@@ -296,6 +331,8 @@ class NewShipmentCubit extends Cubit<NewShipmentState> {
         'weight': state.weight,
         'pieces_count': state.piecesCount,
         'content_description': state.contentDescription.isNotEmpty ? state.contentDescription : 'طرود وشحنات تجارية',
+        if (state.selectedConsolidatedIds.isNotEmpty)
+          'consolidated_shipment_ids': state.selectedConsolidatedIds.toList(),
         'receiver': {
           'name': state.receiverName.trim(),
           'phone': state.receiverPhone.trim(),

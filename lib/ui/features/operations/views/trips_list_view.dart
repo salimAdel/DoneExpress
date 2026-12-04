@@ -356,14 +356,17 @@ class _TripsListViewState extends State<TripsListView> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final vm = context.watch<TripsViewModel>();
+    final canCreateTrip = context.watch<AuthViewModel>().user?.permissions.canCreateTrip ?? true;
 
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppColors.primary,
-        icon: const Icon(Icons.add, color: Colors.white),
-        label: Text('رحلة جديدة', style: GoogleFonts.cairo(color: Colors.white, fontWeight: FontWeight.bold)),
-        onPressed: () => _showCreateTripDialog(context),
-      ),
+      floatingActionButton: canCreateTrip
+          ? FloatingActionButton.extended(
+              backgroundColor: AppColors.primary,
+              icon: const Icon(Icons.add, color: Colors.white),
+              label: Text('رحلة جديدة', style: GoogleFonts.cairo(color: Colors.white, fontWeight: FontWeight.bold)),
+              onPressed: () => _showCreateTripDialog(context),
+            )
+          : null,
       body: RefreshIndicator(
         onRefresh: () => vm.loadTrips(),
         child: Column(
