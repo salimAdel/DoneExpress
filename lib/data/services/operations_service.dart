@@ -297,8 +297,9 @@ class OperationsService {
       } else if (res is List) {
         return res.map((item) => TripModel.fromJson(item)).toList();
       }
-    } catch (_) {
-      // Graceful return empty list if trips are not yet set up
+    } catch (e, st) {
+      debugPrint('OperationsService.getTrips error: $e\n$st');
+      rethrow;
     }
     return [];
   }

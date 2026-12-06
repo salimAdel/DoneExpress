@@ -1,3 +1,5 @@
+import 'branch_model.dart';
+
 class OpsPermissions {
   final bool canReceive;
   final bool canDeliver;
@@ -64,6 +66,8 @@ class UserModel {
   final String? role;
   final bool isHq;
   final OpsPermissions permissions;
+  final BranchModel? activeBranch;
+  final List<BranchModel> allowedBranches;
 
   UserModel({
     required this.id,
@@ -76,6 +80,8 @@ class UserModel {
     this.role,
     this.isHq = false,
     this.permissions = const OpsPermissions(),
+    this.activeBranch,
+    this.allowedBranches = const [],
   });
 
   bool get isEmployee =>
@@ -109,6 +115,14 @@ class UserModel {
     final rawRole = userMap['role'] ?? json['role'];
     final rawIsHq = userMap['is_hq'] ?? userMap['isHq'] ?? json['is_hq'] ?? json['isHq'];
     final rawPermissions = userMap['permissions'] ?? json['permissions'];
+    final rawActiveBranch = userMap['active_branch'] ??
+        userMap['activeBranch'] ??
+        json['active_branch'] ??
+        json['activeBranch'];
+    final rawAllowedBranches = userMap['allowed_branches'] ??
+        userMap['allowedBranches'] ??
+        json['allowed_branches'] ??
+        json['allowedBranches'];
 
     return UserModel(
       id: id,
@@ -121,6 +135,15 @@ class UserModel {
       role: rawRole is String && rawRole.isNotEmpty ? rawRole : null,
       isHq: rawIsHq == true,
       permissions: OpsPermissions.fromJson(rawPermissions),
+      activeBranch: rawActiveBranch is Map
+          ? BranchModel.fromJson(Map<String, dynamic>.from(rawActiveBranch))
+          : null,
+      allowedBranches: rawAllowedBranches is List
+          ? rawAllowedBranches
+              .whereType<Map>()
+              .map((b) => BranchModel.fromJson(Map<String, dynamic>.from(b)))
+              .toList()
+          : const [],
     );
   }
 
@@ -135,6 +158,8 @@ class UserModel {
     String? role,
     bool? isHq,
     OpsPermissions? permissions,
+    BranchModel? activeBranch,
+    List<BranchModel>? allowedBranches,
   }) {
     return UserModel(
       id: id ?? this.id,
@@ -147,6 +172,8 @@ class UserModel {
       role: role ?? this.role,
       isHq: isHq ?? this.isHq,
       permissions: permissions ?? this.permissions,
+      activeBranch: activeBranch ?? this.activeBranch,
+      allowedBranches: allowedBranches ?? this.allowedBranches,
     );
   }
 
@@ -161,6 +188,8 @@ class UserModel {
     'role': role,
     'is_hq': isHq,
     'permissions': permissions.toJson(),
+    'active_branch': activeBranch?.toJson(),
+    'allowed_branches': allowedBranches.map((b) => b.toJson()).toList(),
   };
 }
 

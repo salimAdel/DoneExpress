@@ -43,5 +43,9 @@ class MetadataRepository {
   Future<CustomerAddressModel> createAddress(Map<String, dynamic> data) =>
       _metadataService.createAddress(data);
   Future<void> deleteAddress(int id) => _metadataService.deleteAddress(id);
+  Future<List<Map<String, dynamic>>> getInternationalCompanies() =>
+      _metadataService.getInternationalCompanies();
+  Future<List<Map<String, dynamic>>> getHandlingAlerts() =>
+      _metadataService.getHandlingAlerts();
 }
 

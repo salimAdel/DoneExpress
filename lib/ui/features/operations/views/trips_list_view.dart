@@ -44,8 +44,8 @@ class _TripsListViewState extends State<TripsListView> {
     int? selectedDestBranchId;
 
     if (vm.branches.isNotEmpty) {
-      if (selectedOriginBranchId == null || !vm.branches.any((b) => b.id == selectedOriginBranchId)) {
-        selectedOriginBranchId = vm.branches.first.id;
+      if (selectedOriginBranchId != null && !vm.branches.any((b) => b.id == selectedOriginBranchId)) {
+        selectedOriginBranchId = null;
       }
       if (vm.branches.length > 1) {
         selectedDestBranchId = vm.branches.firstWhere(
@@ -73,9 +73,6 @@ class _TripsListViewState extends State<TripsListView> {
           builder: (dialogCtx, setModalState) {
             final branches = vm.branches;
 
-            if (selectedOriginBranchId == null && branches.isNotEmpty) {
-              selectedOriginBranchId = branches.first.id;
-            }
             if (selectedDestBranchId == null && branches.isNotEmpty) {
               selectedDestBranchId = branches.length > 1
                   ? branches.firstWhere((b) => b.id != selectedOriginBranchId, orElse: () => branches.last).id
@@ -169,7 +166,7 @@ class _TripsListViewState extends State<TripsListView> {
                           child: DropdownButton<int>(
                             value: branches.any((b) => b.id == selectedOriginBranchId)
                                 ? selectedOriginBranchId
-                                : branches.first.id,
+                                : null,
                             isExpanded: true,
                             hint: Text('اختر فرع الانطلاق', style: GoogleFonts.cairo(fontSize: 12)),
                             items: branches.map((b) {
@@ -316,7 +313,8 @@ class _TripsListViewState extends State<TripsListView> {
                             h,
                             m,
                           );
-                          expectedStr = dt.toIso8601String();
+                          String two(int n) => n.toString().padLeft(2, '0');
+                          expectedStr = '${dt.year}-${two(dt.month)}-${two(dt.day)} ${two(dt.hour)}:${two(dt.minute)}:${two(dt.second)}';
                         }
 
                         final trip = await vm.createTrip(

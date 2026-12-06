@@ -610,8 +610,11 @@ class _ReceivingViewState extends State<ReceivingView> {
   Widget _buildShipmentCard(BuildContext context, ShipmentModel s) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return AppCard(
-      padding: const EdgeInsets.all(14),
+    return InkWell(
+      onTap: () => _showReceiveDialog(context, s),
+      borderRadius: BorderRadius.circular(16),
+      child: AppCard(
+        padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -716,6 +719,7 @@ class _ReceivingViewState extends State<ReceivingView> {
             ],
           ),
         ],
+      ),
       ),
     );
   }
