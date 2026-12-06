@@ -9,8 +9,17 @@ import '../../../../data/repositories/shipping_repository.dart';
 class ImportShipmentState {
   final List<BranchModel> branches;
   final List<PickupPointModel> pickupPoints;
+  final List<Map<String, dynamic>> internationalCompanies;
+  final List<Map<String, dynamic>> handlingAlerts;
   final int? selectedOriginBranchId;
+  final int? selectedDestinationBranchId;
   final int? selectedPickupPointId;
+  final int? selectedInternationalCompanyId;
+  final String orderRef;
+  final String trackingNumber;
+  final String contentDesc;
+  final int piecesCount;
+  final List<int> selectedHandlingAlertIds;
   final String receiverName;
   final String receiverPhone;
   final String receiverAddress;
@@ -24,8 +33,17 @@ class ImportShipmentState {
   const ImportShipmentState({
     this.branches = const [],
     this.pickupPoints = const [],
+    this.internationalCompanies = const [],
+    this.handlingAlerts = const [],
     this.selectedOriginBranchId,
+    this.selectedDestinationBranchId,
     this.selectedPickupPointId,
+    this.selectedInternationalCompanyId,
+    this.orderRef = '',
+    this.trackingNumber = '',
+    this.contentDesc = '',
+    this.piecesCount = 1,
+    this.selectedHandlingAlertIds = const [],
     this.receiverName = '',
     this.receiverPhone = '',
     this.receiverAddress = '',
@@ -37,21 +55,46 @@ class ImportShipmentState {
     this.createdShipment,
   });
 
-  /// Pickup points belonging to branches other than [selectedOriginBranchId].
+  /// Branches available as destination filter (excluding [selectedOriginBranchId]).
+  List<BranchModel> get destinationBranches {
+    if (selectedOriginBranchId == null) return branches;
+    return branches.where((b) => b.id != selectedOriginBranchId).toList();
+  }
+
+  /// Pickup points belonging to branches other than [selectedOriginBranchId],
+  /// optionally filtered by [selectedDestinationBranchId].
   List<PickupPointModel> get validPickupPoints {
-    if (selectedOriginBranchId == null) return pickupPoints;
-    return pickupPoints
-        .where((point) => point.branchId != selectedOriginBranchId)
-        .toList();
+    return pickupPoints.where((point) {
+      if (selectedOriginBranchId != null &&
+          point.branchId == selectedOriginBranchId) {
+        return false;
+      }
+      if (selectedDestinationBranchId != null &&
+          point.branchId != selectedDestinationBranchId) {
+        return false;
+      }
+      return true;
+    }).toList();
   }
 
   ImportShipmentState copyWith({
     List<BranchModel>? branches,
     List<PickupPointModel>? pickupPoints,
+    List<Map<String, dynamic>>? internationalCompanies,
+    List<Map<String, dynamic>>? handlingAlerts,
     int? selectedOriginBranchId,
     bool clearOriginBranchId = false,
+    int? selectedDestinationBranchId,
+    bool clearDestinationBranchId = false,
     int? selectedPickupPointId,
     bool clearPickupPointId = false,
+    int? selectedInternationalCompanyId,
+    bool clearInternationalCompanyId = false,
+    String? orderRef,
+    String? trackingNumber,
+    String? contentDesc,
+    int? piecesCount,
+    List<int>? selectedHandlingAlertIds,
     String? receiverName,
     String? receiverPhone,
     String? receiverAddress,
@@ -67,12 +110,28 @@ class ImportShipmentState {
     return ImportShipmentState(
       branches: branches ?? this.branches,
       pickupPoints: pickupPoints ?? this.pickupPoints,
+      internationalCompanies:
+          internationalCompanies ?? this.internationalCompanies,
+      handlingAlerts: handlingAlerts ?? this.handlingAlerts,
       selectedOriginBranchId: clearOriginBranchId
           ? null
           : (selectedOriginBranchId ?? this.selectedOriginBranchId),
+      selectedDestinationBranchId: clearDestinationBranchId
+          ? null
+          : (selectedDestinationBranchId ?? this.selectedDestinationBranchId),
       selectedPickupPointId: clearPickupPointId
           ? null
           : (selectedPickupPointId ?? this.selectedPickupPointId),
+      selectedInternationalCompanyId: clearInternationalCompanyId
+          ? null
+          : (selectedInternationalCompanyId ??
+              this.selectedInternationalCompanyId),
+      orderRef: orderRef ?? this.orderRef,
+      trackingNumber: trackingNumber ?? this.trackingNumber,
+      contentDesc: contentDesc ?? this.contentDesc,
+      piecesCount: piecesCount ?? this.piecesCount,
+      selectedHandlingAlertIds:
+          selectedHandlingAlertIds ?? this.selectedHandlingAlertIds,
       receiverName: receiverName ?? this.receiverName,
       receiverPhone: receiverPhone ?? this.receiverPhone,
       receiverAddress: receiverAddress ?? this.receiverAddress,
@@ -104,12 +163,20 @@ class ImportShipmentCubit extends Cubit<ImportShipmentState> {
     try {
       final allowedBranches = await _metadataRepository.getBranches();
       final points = await _metadataRepository.getPickupPoints();
+      final companies = await _metadataRepository.getInternationalCompanies();
+      final alerts = await _metadataRepository.getHandlingAlerts();
 
       final branches = allowedBranches.allowedOrigins.isNotEmpty
           ? allowedBranches.allowedOrigins
           : allowedBranches.allowedDestinations;
 
-      final defaultOriginId = allowedBranches.defaultOrigin?.id ??
+      final sharurahBranch = branches.cast<BranchModel?>().firstWhere(
+            (b) => b != null && b.name.contains('شرورة'),
+            orElse: () => null,
+          );
+
+      final defaultOriginId = sharurahBranch?.id ??
+          allowedBranches.defaultOrigin?.id ??
           (branches.isNotEmpty ? branches.first.id : null);
 
       final validPoints = defaultOriginId == null
@@ -119,7 +186,10 @@ class ImportShipmentCubit extends Cubit<ImportShipmentState> {
       emit(state.copyWith(
         branches: branches,
         pickupPoints: points,
+        internationalCompanies: companies,
+        handlingAlerts: alerts,
         selectedOriginBranchId: defaultOriginId,
+        clearDestinationBranchId: true,
         selectedPickupPointId: validPoints.isNotEmpty ? validPoints.first.id : null,
         clearPickupPointId: validPoints.isEmpty,
         isLoading: false,
@@ -131,9 +201,17 @@ class ImportShipmentCubit extends Cubit<ImportShipmentState> {
   }
 
   void selectOriginBranch(int? branchId) {
-    final validPoints = branchId == null
-        ? state.pickupPoints
-        : state.pickupPoints.where((p) => p.branchId != branchId).toList();
+    final nextDestBranchId = state.selectedDestinationBranchId == branchId
+        ? null
+        : state.selectedDestinationBranchId;
+
+    final validPoints = state.pickupPoints.where((p) {
+      if (branchId != null && p.branchId == branchId) return false;
+      if (nextDestBranchId != null && p.branchId != nextDestBranchId) {
+        return false;
+      }
+      return true;
+    }).toList();
 
     final currentPointStillValid = state.selectedPickupPointId != null &&
         validPoints.any((p) => p.id == state.selectedPickupPointId);
@@ -141,6 +219,31 @@ class ImportShipmentCubit extends Cubit<ImportShipmentState> {
     emit(state.copyWith(
       selectedOriginBranchId: branchId,
       clearOriginBranchId: branchId == null,
+      selectedDestinationBranchId: nextDestBranchId,
+      clearDestinationBranchId: nextDestBranchId == null,
+      selectedPickupPointId: currentPointStillValid
+          ? state.selectedPickupPointId
+          : (validPoints.isNotEmpty ? validPoints.first.id : null),
+      clearPickupPointId: !currentPointStillValid && validPoints.isEmpty,
+    ));
+  }
+
+  void selectDestinationBranch(int? branchId) {
+    final validPoints = state.pickupPoints.where((p) {
+      if (state.selectedOriginBranchId != null &&
+          p.branchId == state.selectedOriginBranchId) {
+        return false;
+      }
+      if (branchId != null && p.branchId != branchId) return false;
+      return true;
+    }).toList();
+
+    final currentPointStillValid = state.selectedPickupPointId != null &&
+        validPoints.any((p) => p.id == state.selectedPickupPointId);
+
+    emit(state.copyWith(
+      selectedDestinationBranchId: branchId,
+      clearDestinationBranchId: branchId == null,
       selectedPickupPointId: currentPointStillValid
           ? state.selectedPickupPointId
           : (validPoints.isNotEmpty ? validPoints.first.id : null),
@@ -153,6 +256,39 @@ class ImportShipmentCubit extends Cubit<ImportShipmentState> {
       selectedPickupPointId: pickupPointId,
       clearPickupPointId: pickupPointId == null,
     ));
+  }
+
+  void selectInternationalCompany(int? companyId) {
+    emit(state.copyWith(
+      selectedInternationalCompanyId: companyId,
+      clearInternationalCompanyId: companyId == null,
+    ));
+  }
+
+  void setOrderRef(String value) {
+    emit(state.copyWith(orderRef: value));
+  }
+
+  void setTrackingNumber(String value) {
+    emit(state.copyWith(trackingNumber: value));
+  }
+
+  void setContentDesc(String value) {
+    emit(state.copyWith(contentDesc: value));
+  }
+
+  void setPiecesCount(int count) {
+    emit(state.copyWith(piecesCount: count < 1 ? 1 : count));
+  }
+
+  void toggleHandlingAlert(int alertId) {
+    final current = List<int>.from(state.selectedHandlingAlertIds);
+    if (current.contains(alertId)) {
+      current.remove(alertId);
+    } else {
+      current.add(alertId);
+    }
+    emit(state.copyWith(selectedHandlingAlertIds: current));
   }
 
   void setReceiverInfo({
@@ -205,16 +341,44 @@ class ImportShipmentCubit extends Cubit<ImportShipmentState> {
       emit(state.copyWith(errorMessage: 'يرجى إدخال رقم هاتف المستلم'));
       return false;
     }
+    if (state.orderRef.trim().isEmpty) {
+      emit(state.copyWith(errorMessage: 'يرجى إدخال رقم مرجع الطلب'));
+      return false;
+    }
 
     emit(state.copyWith(isSubmitting: true, clearError: true));
     try {
+      int? destinationBranchId = state.selectedDestinationBranchId;
+      if (destinationBranchId == null && state.selectedPickupPointId != null) {
+        final selectedPoint =
+            state.pickupPoints.cast<PickupPointModel?>().firstWhere(
+                  (p) => p?.id == state.selectedPickupPointId,
+                  orElse: () => null,
+                );
+        destinationBranchId = selectedPoint?.branchId;
+      }
+
       final trimmedNotes = state.notes.trim();
+      final trimmedOrderRef = state.orderRef.trim();
+      final trimmedTrackingNumber = state.trackingNumber.trim();
+      final trimmedContentDesc = state.contentDesc.trim();
       final payload = <String, dynamic>{
         'origin_branch_id': state.selectedOriginBranchId,
+        if (destinationBranchId != null)
+          'destination_branch_id': destinationBranchId,
         'pickup_point_id': state.selectedPickupPointId,
         'is_import': true,
         'is_consolidated': state.isConsolidated,
         'shipping_cost_payer': 'receiver',
+        'pieces_count': state.piecesCount,
+        if (state.selectedInternationalCompanyId != null)
+          'international_company_id': state.selectedInternationalCompanyId,
+        if (trimmedOrderRef.isNotEmpty) 'order_ref': trimmedOrderRef,
+        if (trimmedTrackingNumber.isNotEmpty)
+          'tracking_number': trimmedTrackingNumber,
+        if (trimmedContentDesc.isNotEmpty) 'content_desc': trimmedContentDesc,
+        if (state.selectedHandlingAlertIds.isNotEmpty)
+          'handling_alert_ids': state.selectedHandlingAlertIds,
         'receiver': {
           'name': state.receiverName.trim(),
           'phone': state.receiverPhone.trim(),

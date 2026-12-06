@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -27,6 +28,10 @@ class _ImportShipmentWizardViewState extends State<ImportShipmentWizardView> {
   final _receiverNameController = TextEditingController();
   final _receiverPhoneController = TextEditingController();
   final _receiverAddressController = TextEditingController();
+  final _orderRefController = TextEditingController();
+  final _trackingNumberController = TextEditingController();
+  final _contentDescController = TextEditingController();
+  final _piecesCountController = TextEditingController(text: '1');
   final _notesController = TextEditingController();
 
   @override
@@ -49,6 +54,10 @@ class _ImportShipmentWizardViewState extends State<ImportShipmentWizardView> {
     _receiverNameController.dispose();
     _receiverPhoneController.dispose();
     _receiverAddressController.dispose();
+    _orderRefController.dispose();
+    _trackingNumberController.dispose();
+    _contentDescController.dispose();
+    _piecesCountController.dispose();
     _notesController.dispose();
     super.dispose();
   }
@@ -277,6 +286,7 @@ class _ImportShipmentWizardViewState extends State<ImportShipmentWizardView> {
                             final name = _receiverNameController.text.trim();
                             final phone = _receiverPhoneController.text.trim();
                             final addr = _receiverAddressController.text.trim();
+                            final orderRef = _orderRefController.text.trim();
                             if (name.isEmpty) {
                               _showError('يرجى إدخال اسم المستلم');
                               return;
@@ -285,11 +295,24 @@ class _ImportShipmentWizardViewState extends State<ImportShipmentWizardView> {
                               _showError('يرجى إدخال رقم هاتف المستلم');
                               return;
                             }
+                            if (orderRef.isEmpty) {
+                              _showError('يرجى إدخال رقم مرجع الطلب');
+                              return;
+                            }
+                            final pieces = int.tryParse(
+                                    _piecesCountController.text.trim()) ??
+                                1;
+                            cubit.setPiecesCount(pieces < 1 ? 1 : pieces);
                             cubit.setReceiverInfo(
                               name: name,
                               phone: phone,
                               address: addr,
                             );
+                            cubit.setOrderRef(orderRef);
+                            cubit.setTrackingNumber(
+                                _trackingNumberController.text.trim());
+                            cubit.setContentDesc(
+                                _contentDescController.text.trim());
                             setState(() => _currentStep = 2);
                           } else {
                             _submit();
@@ -364,7 +387,7 @@ class _ImportShipmentWizardViewState extends State<ImportShipmentWizardView> {
       case 0:
         return _buildStep1Route(state, isDark);
       case 1:
-        return _buildStep2Receiver(isDark);
+        return _buildStep2Receiver(state, isDark);
       case 2:
       default:
         return _buildStep3Summary(state, isDark);
@@ -440,6 +463,49 @@ class _ImportShipmentWizardViewState extends State<ImportShipmentWizardView> {
               ),
               const SizedBox(height: 16),
               Text(
+                'تصفية حسب فرع الوجهة (اختياري)',
+                style: GoogleFonts.cairo(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<int?>(
+                value: state.destinationBranches.any(
+                        (b) => b.id == state.selectedDestinationBranchId)
+                    ? state.selectedDestinationBranchId
+                    : null,
+                decoration: InputDecoration(
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
+                ),
+                items: [
+                  DropdownMenuItem<int?>(
+                    value: null,
+                    child: Text(
+                      'جميع الفروع',
+                      style: GoogleFonts.cairo(fontSize: 13),
+                    ),
+                  ),
+                  ...state.destinationBranches.map(
+                    (BranchModel b) => DropdownMenuItem<int?>(
+                      value: b.id,
+                      child: Text(
+                        b.name,
+                        style: GoogleFonts.cairo(fontSize: 13),
+                      ),
+                    ),
+                  ),
+                ],
+                onChanged: (val) => cubit.selectDestinationBranch(val),
+              ),
+              const SizedBox(height: 16),
+              Text(
                 'نقطة الاستلام (في فرع آخر)',
                 style: GoogleFonts.cairo(
                   fontSize: 13,
@@ -491,7 +557,8 @@ class _ImportShipmentWizardViewState extends State<ImportShipmentWizardView> {
     );
   }
 
-  Widget _buildStep2Receiver(bool isDark) {
+  Widget _buildStep2Receiver(ImportShipmentState state, bool isDark) {
+    final cubit = context.read<ImportShipmentCubit>();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -539,6 +606,151 @@ class _ImportShipmentWizardViewState extends State<ImportShipmentWizardView> {
             ],
           ),
         ),
+        const SizedBox(height: 20),
+        Text(
+          'تفاصيل شحنة الاستيراد',
+          style: GoogleFonts.cairo(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 12),
+        AppCard(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (state.internationalCompanies.isNotEmpty) ...[
+                Text(
+                  'شركة الشحن الدولية (اختياري)',
+                  style: GoogleFonts.cairo(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<int?>(
+                  value: state.internationalCompanies.any((c) =>
+                          (c['id'] as num?)?.toInt() ==
+                          state.selectedInternationalCompanyId)
+                      ? state.selectedInternationalCompanyId
+                      : null,
+                  decoration: InputDecoration(
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 12,
+                    ),
+                  ),
+                  hint: Text(
+                    'اختر شركة الشحن الدولية',
+                    style: GoogleFonts.cairo(fontSize: 13),
+                  ),
+                  items: [
+                    DropdownMenuItem<int?>(
+                      value: null,
+                      child: Text(
+                        'غير محدد',
+                        style: GoogleFonts.cairo(fontSize: 13),
+                      ),
+                    ),
+                    ...state.internationalCompanies.map((c) {
+                      final id = (c['id'] as num?)?.toInt();
+                      final name = (c['name'] ?? '').toString();
+                      return DropdownMenuItem<int?>(
+                        value: id,
+                        child: Text(
+                          name,
+                          style: GoogleFonts.cairo(fontSize: 13),
+                        ),
+                      );
+                    }),
+                  ],
+                  onChanged: (val) => cubit.selectInternationalCompany(val),
+                ),
+                const SizedBox(height: 14),
+              ],
+              AppTextField(
+                controller: _orderRefController,
+                label: 'رقم مرجع الطلب',
+                hint: 'مثال: ORD-12345',
+                prefixIcon: Icons.receipt_long_outlined,
+              ),
+              const SizedBox(height: 14),
+              AppTextField(
+                controller: _trackingNumberController,
+                label: 'رقم التتبع الدولي (اختياري)',
+                hint: 'أدخل رقم التتبع لدى الشركة الدولية',
+                prefixIcon: Icons.qr_code_outlined,
+              ),
+              const SizedBox(height: 14),
+              AppTextField(
+                controller: _contentDescController,
+                label: 'وصف المحتوى (اختياري)',
+                hint: 'مثال: إلكترونيات، ملابس...',
+                prefixIcon: Icons.inventory_2_outlined,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _piecesCountController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: 'عدد القطع',
+                  hintText: '1',
+                  prefixIcon: const Icon(Icons.numbers_outlined),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onChanged: (val) {
+                  final parsed = int.tryParse(val.trim());
+                  if (parsed != null && parsed >= 1) {
+                    cubit.setPiecesCount(parsed);
+                  }
+                },
+              ),
+              if (state.handlingAlerts.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'تنبيهات المناولة (اختياري)',
+                  style: GoogleFonts.cairo(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: state.handlingAlerts.map((alert) {
+                    final id = (alert['id'] as num?)?.toInt();
+                    final name = (alert['name'] ?? '').toString();
+                    if (id == null) return const SizedBox.shrink();
+                    final isSelected =
+                        state.selectedHandlingAlertIds.contains(id);
+                    return FilterChip(
+                      label: Text(
+                        name,
+                        style: GoogleFonts.cairo(
+                          fontSize: 12,
+                          fontWeight:
+                              isSelected ? FontWeight.bold : FontWeight.normal,
+                        ),
+                      ),
+                      selected: isSelected,
+                      selectedColor: AppColors.primary.withOpacity(0.18),
+                      checkmarkColor: AppColors.primary,
+                      onSelected: (_) => cubit.toggleHandlingAlert(id),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -578,6 +790,48 @@ class _ImportShipmentWizardViewState extends State<ImportShipmentWizardView> {
               if (state.receiverAddress.isNotEmpty) ...[
                 const Divider(height: 20),
                 _summaryRow('عنوان المستلم', state.receiverAddress),
+              ],
+              const Divider(height: 20),
+              _summaryRow('عدد القطع', '${state.piecesCount}'),
+              if (state.selectedInternationalCompanyId != null) ...[
+                const Divider(height: 20),
+                _summaryRow(
+                  'شركة الشحن الدولية',
+                  (state.internationalCompanies
+                              .cast<Map<String, dynamic>?>()
+                              .firstWhere(
+                                (c) =>
+                                    (c?['id'] as num?)?.toInt() ==
+                                    state.selectedInternationalCompanyId,
+                                orElse: () => null,
+                              )?['name'] ??
+                          '-')
+                      .toString(),
+                ),
+              ],
+              if (state.orderRef.isNotEmpty) ...[
+                const Divider(height: 20),
+                _summaryRow('مرجع الطلب', state.orderRef),
+              ],
+              if (state.trackingNumber.isNotEmpty) ...[
+                const Divider(height: 20),
+                _summaryRow('رقم التتبع الدولي', state.trackingNumber),
+              ],
+              if (state.contentDesc.isNotEmpty) ...[
+                const Divider(height: 20),
+                _summaryRow('وصف المحتوى', state.contentDesc),
+              ],
+              if (state.selectedHandlingAlertIds.isNotEmpty) ...[
+                const Divider(height: 20),
+                _summaryRow(
+                  'تنبيهات المناولة',
+                  state.handlingAlerts
+                      .where((a) => state.selectedHandlingAlertIds
+                          .contains((a['id'] as num?)?.toInt()))
+                      .map((a) => (a['name'] ?? '').toString())
+                      .where((s) => s.isNotEmpty)
+                      .join('، '),
+                ),
               ],
               const Divider(height: 20),
               _summaryRow('دافع تكلفة الشحن', 'المستلم'),

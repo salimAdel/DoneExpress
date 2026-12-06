@@ -64,6 +64,26 @@ class SettingsView extends StatelessWidget {
                           user?.login ?? 'store@doneexpress.com',
                           style: GoogleFonts.cairo(fontSize: 12, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext),
                         ),
+                        if (user?.isEmployee == true && user?.activeBranch != null) ...[
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              const Icon(Icons.store_mall_directory_outlined, size: 14, color: AppColors.primary),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  user!.activeBranch!.name,
+                                  style: GoogleFonts.cairo(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.primary,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ],
                     ),
                   ),

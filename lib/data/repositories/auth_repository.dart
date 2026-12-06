@@ -1,4 +1,5 @@
 import '../services/auth_service.dart';
+import '../models/branch_model.dart';
 import '../models/user_model.dart';
 import '../../core/storage/local_storage.dart';
 import '../../core/network/api_client.dart';
@@ -104,10 +105,24 @@ class AuthRepository {
           : user.role;
       final isHq = (opsData['is_hq'] ?? opsData['isHq']) == true;
       final permissions = OpsPermissions.fromJson(opsData['permissions']);
+      final rawActiveBranch = opsData['active_branch'] ?? opsData['activeBranch'];
+      final activeBranch = rawActiveBranch is Map
+          ? BranchModel.fromJson(Map<String, dynamic>.from(rawActiveBranch))
+          : user.activeBranch;
+      final rawAllowedBranches =
+          opsData['allowed_branches'] ?? opsData['allowedBranches'];
+      final allowedBranches = rawAllowedBranches is List
+          ? rawAllowedBranches
+              .whereType<Map>()
+              .map((b) => BranchModel.fromJson(Map<String, dynamic>.from(b)))
+              .toList()
+          : user.allowedBranches;
       return user.copyWith(
         role: role,
         isHq: isHq,
         permissions: permissions,
+        activeBranch: activeBranch,
+        allowedBranches: allowedBranches,
       );
     } catch (_) {
       return user;

@@ -141,4 +141,53 @@ class MetadataService {
       await _apiClient.delete('/api/v1/shipping/addresses/$id');
     }
   }
+
+  Future<List<Map<String, dynamic>>> getInternationalCompanies() async {
+    try {
+      final response = await _apiClient.get('/api/v1/store/international-companies');
+      if (response is List) {
+        return response
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
+      if (response is Map) {
+        final data = response['companies'] ?? response['data'] ?? response['items'];
+        if (data is List) {
+          return data
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+        }
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<List<Map<String, dynamic>>> getHandlingAlerts() async {
+    for (final path in const [
+      '/api/v1/store/handling-alerts',
+      '/api/v1/ops/handling-alerts',
+    ]) {
+      try {
+        final response = await _apiClient.get(path);
+        if (response is List) {
+          return response
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+        }
+        if (response is Map) {
+          final data = response['alerts'] ?? response['data'] ?? response['items'];
+          if (data is List) {
+            return data
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList();
+          }
+        }
+      } catch (_) {}
+    }
+    return [];
+  }
 }
