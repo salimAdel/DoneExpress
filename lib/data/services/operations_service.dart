@@ -4,6 +4,7 @@ import '../models/shipment_model.dart';
 import '../models/trip_model.dart';
 import '../models/branch_model.dart';
 import '../models/package_type_model.dart';
+import '../models/commission_model.dart';
 
 class OperationsService {
   final ApiClient _apiClient;
@@ -114,49 +115,34 @@ class OperationsService {
   Future<List<BranchModel>> getBranches() async {
     try {
       final res = await _apiClient.get('/api/v1/ops/branches');
-      final list = _parseBranchesList(res);
-      if (list.isNotEmpty) return list;
-    } catch (_) {}
-
-    try {
-      final res = await _apiClient.get('/api/v1/store/branches');
-      final list = _parseBranchesList(res);
-      if (list.isNotEmpty) return list;
-    } catch (_) {}
-
-    return [];
+      return _parseBranchesList(res);
+    } catch (_) {
+      return [];
+    }
   }
 
-  Future<List<PackageTypeModel>> getPackageTypes() async {
+  Future<List<PackageTypeModel>> getPackageTypes({int? shipmentId, int? branchId}) async {
+    final query = <String, String>{};
+    if (shipmentId != null) query['shipment_id'] = shipmentId.toString();
+    if (branchId != null) query['branch_id'] = branchId.toString();
     try {
-      final res = await _apiClient.get('/api/v1/ops/package-types');
-      final list = _parsePackageTypesList(res);
-      if (list.isNotEmpty) return list;
-    } catch (_) {}
-
-    try {
-      final res = await _apiClient.get('/api/v1/store/package-types');
-      final list = _parsePackageTypesList(res);
-      if (list.isNotEmpty) return list;
-    } catch (_) {}
-
-    return [];
+      final res = await _apiClient.get(
+        '/api/v1/ops/package-types',
+        queryParams: query.isNotEmpty ? query : null,
+      );
+      return _parsePackageTypesList(res);
+    } catch (_) {
+      return [];
+    }
   }
 
   Future<List<Map<String, dynamic>>> getHandlingAlerts() async {
     try {
       final res = await _apiClient.get('/api/v1/ops/handling-alerts');
-      final list = _parseHandlingAlertsList(res);
-      if (list.isNotEmpty) return list;
-    } catch (_) {}
-
-    try {
-      final res = await _apiClient.get('/api/v1/store/handling-alerts');
-      final list = _parseHandlingAlertsList(res);
-      if (list.isNotEmpty) return list;
-    } catch (_) {}
-
-    return [];
+      return _parseHandlingAlertsList(res);
+    } catch (_) {
+      return [];
+    }
   }
 
   // Procedure 1: Pending receipt shipments & classification
@@ -177,32 +163,8 @@ class OperationsService {
     if (isImport != null) query['is_import'] = isImport ? '1' : '0';
     if (search != null && search.isNotEmpty) query['search'] = search;
 
-    try {
-      final res = await _apiClient.get('/api/v1/ops/shipments/pending-receipt', queryParams: query);
-      final list = _parseShipmentsList(res);
-      if (list.isNotEmpty) return list;
-      if (res is List || (res is Map && (res.containsKey('shipments') || res.containsKey('data')))) {
-        return list;
-      }
-    } catch (e) {
-      debugPrint('Error getting ops pending shipments: $e');
-    }
-
-    // Fallback: search store shipments that are pending / created
-    try {
-      final storeQuery = <String, String>{
-        'limit': limit.toString(),
-        'page': ((offset ~/ limit) + 1).toString(),
-        'status': 'created',
-        'state': 'created',
-      };
-      if (search != null && search.isNotEmpty) storeQuery['search'] = search;
-      final res = await _apiClient.get('/api/v1/store/shipments', queryParams: storeQuery);
-      return _parseShipmentsList(res);
-    } catch (e) {
-      debugPrint('Error getting store pending shipments fallback: $e');
-    }
-    return [];
+    final res = await _apiClient.get('/api/v1/ops/shipments/pending-receipt', queryParams: query);
+    return _parseShipmentsList(res);
   }
 
   List<ShipmentModel> _parseShipmentsList(dynamic res) {
@@ -223,9 +185,9 @@ class OperationsService {
     for (var item in rawList) {
       try {
         if (item is Map<String, dynamic>) {
-          result.add(ShipmentModel.fromJson(item));
+          result.add(ShipmentModel.fromJson(item, isOps: true));
         } else if (item is Map) {
-          result.add(ShipmentModel.fromJson(Map<String, dynamic>.from(item)));
+          result.add(ShipmentModel.fromJson(Map<String, dynamic>.from(item), isOps: true));
         }
       } catch (e) {
         debugPrint('Error parsing shipment item: $e');
@@ -412,25 +374,323 @@ class OperationsService {
   Future<Map<String, dynamic>> lookupShipment(String query) async {
     final res = await _apiClient.get(
       '/api/v1/ops/shipments/lookup',
-      queryParams: {'q': query.trim()},
+      queryParams: {'query': query.trim()},
     );
     return res is Map<String, dynamic> ? res : <String, dynamic>{};
   }
 
-  // Procedure 4: Direct Branch Delivery to Customer
+  // Procedure 4: Direct Branch Delivery to Customer (6-digit OTP, Cash Custody / Bank Transfer, Optional Delivery Photo)
   Future<Map<String, dynamic>> deliverToCustomer({
     required String trackingNumber,
+    String? deliveryCode,
     bool codCollected = false,
+    String? collectionMethod,
+    int? bankJournalId,
+    String? bankTransferReference,
+    String? bankTransferReceiptBase64,
+    String? bankTransferReceiptFilename,
+    String? deliveryPhotoBase64,
+    String? deliveryPhotoFilename,
     String? notes,
   }) async {
     final encoded = Uri.encodeComponent(trackingNumber.trim());
     final body = <String, dynamic>{
       'cod_collected': codCollected,
     };
+    if (deliveryCode != null && deliveryCode.trim().isNotEmpty) {
+      body['delivery_code'] = deliveryCode.trim();
+    }
+    if (collectionMethod != null && collectionMethod.trim().isNotEmpty) {
+      body['collection_method'] = collectionMethod.trim();
+    }
+    if (bankJournalId != null && bankJournalId > 0) {
+      body['bank_journal_id'] = bankJournalId;
+    }
+    if (bankTransferReference != null && bankTransferReference.trim().isNotEmpty) {
+      body['bank_transfer_reference'] = bankTransferReference.trim();
+    }
+    if (bankTransferReceiptBase64 != null && bankTransferReceiptBase64.isNotEmpty) {
+      body['bank_transfer_receipt'] = bankTransferReceiptBase64;
+    }
+    if (bankTransferReceiptFilename != null && bankTransferReceiptFilename.isNotEmpty) {
+      body['bank_transfer_receipt_filename'] = bankTransferReceiptFilename;
+    }
+    if (deliveryPhotoBase64 != null && deliveryPhotoBase64.isNotEmpty) {
+      body['delivery_photo'] = deliveryPhotoBase64;
+    }
+    if (deliveryPhotoFilename != null && deliveryPhotoFilename.isNotEmpty) {
+      body['delivery_photo_filename'] = deliveryPhotoFilename;
+    }
     if (notes != null && notes.isNotEmpty) body['notes'] = notes;
 
     final res = await _apiClient.post('/api/v1/ops/shipments/$encoded/deliver', body);
     return res is Map<String, dynamic> ? res : <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> resendDeliveryCode(String trackingNumber) async {
+    final encoded = Uri.encodeComponent(trackingNumber.trim());
+    final res = await _apiClient.post('/api/v1/ops/shipments/$encoded/resend-delivery-code', {});
+    return res is Map<String, dynamic> ? res : <String, dynamic>{};
+  }
+
+  Future<List<Map<String, dynamic>>> getOpsBankAccounts() async {
+    try {
+      final res = await _apiClient.get('/api/v1/ops/bank-accounts');
+      if (res is List) {
+        return res.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+      if (res is Map) {
+        final raw = res['bank_accounts'] ?? res['data'] ?? [];
+        if (raw is List) {
+          return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        }
+      }
+    } catch (e) {
+      debugPrint('Error getting ops bank accounts: $e');
+    }
+    return [];
+  }
+
+  Future<Map<String, dynamic>> getCustodySummary() async {
+    final res = await _apiClient.get('/api/v1/ops/custody/summary');
+    return res is Map<String, dynamic> ? res : <String, dynamic>{};
+  }
+
+  /// Resubmit a rejected bank transfer receipt either by collection ID or shipment tracking number.
+  Future<Map<String, dynamic>> resubmitBankReceipt({
+    int? collectionId,
+    String? trackingNumber,
+    required int bankJournalId,
+    String? bankTransferReference,
+    required String bankTransferReceiptBase64,
+    String? bankTransferReceiptFilename,
+    String? notes,
+  }) async {
+    final body = <String, dynamic>{
+      'bank_journal_id': bankJournalId,
+      'bank_transfer_receipt': bankTransferReceiptBase64,
+    };
+    if (bankTransferReference != null && bankTransferReference.trim().isNotEmpty) {
+      body['bank_transfer_reference'] = bankTransferReference.trim();
+    }
+    if (bankTransferReceiptFilename != null && bankTransferReceiptFilename.trim().isNotEmpty) {
+      body['bank_transfer_receipt_filename'] = bankTransferReceiptFilename.trim();
+    }
+    if (notes != null && notes.trim().isNotEmpty) {
+      body['notes'] = notes.trim();
+    }
+
+    final String path;
+    if (collectionId != null && collectionId > 0) {
+      path = '/api/v1/ops/collections/$collectionId/resubmit-receipt';
+    } else if (trackingNumber != null && trackingNumber.trim().isNotEmpty) {
+      final encoded = Uri.encodeComponent(trackingNumber.trim());
+      path = '/api/v1/ops/shipments/$encoded/resubmit-receipt';
+    } else {
+      throw ArgumentError('Either collectionId or trackingNumber must be provided');
+    }
+
+    final res = await _apiClient.post(path, body);
+    return res is Map<String, dynamic> ? res : <String, dynamic>{};
+  }
+
+  /// Report a failed delivery attempt, return to warehouse, or mark returned.
+  Future<Map<String, dynamic>> reportFailedDelivery({
+    required String trackingNumber,
+    required String reason,
+    String action = 'attempt',
+    String? notes,
+    String? photoBase64,
+    String? photoFilename,
+  }) async {
+    final encoded = Uri.encodeComponent(trackingNumber.trim());
+    final body = <String, dynamic>{
+      'reason': reason,
+      'action': action,
+    };
+    if (notes != null && notes.trim().isNotEmpty) {
+      body['notes'] = notes.trim();
+    }
+    if (photoBase64 != null && photoBase64.isNotEmpty) {
+      body['photo'] = photoBase64;
+    }
+    if (photoFilename != null && photoFilename.trim().isNotEmpty) {
+      body['photo_filename'] = photoFilename.trim();
+    }
+
+    final res = await _apiClient.post('/api/v1/ops/shipments/$encoded/failed-delivery', body);
+    return res is Map<String, dynamic> ? res : <String, dynamic>{};
+  }
+
+  /// Fetch courier commissions summary, lines, and recent settlements.
+  Future<CourierCommissionsResponse> getCourierCommissions({
+    String? state,
+    String? dateFrom,
+    String? dateTo,
+    int limit = 50,
+  }) async {
+    final query = <String, String>{
+      'limit': limit.toString(),
+    };
+    if (state != null && state.trim().isNotEmpty) query['state'] = state.trim();
+    if (dateFrom != null && dateFrom.trim().isNotEmpty) query['date_from'] = dateFrom.trim();
+    if (dateTo != null && dateTo.trim().isNotEmpty) query['date_to'] = dateTo.trim();
+
+    final res = await _apiClient.get(
+      '/api/v1/ops/courier/commissions',
+      queryParams: query,
+    );
+    return CourierCommissionsResponse.fromJson(res);
+  }
+
+  Future<List<Map<String, dynamic>>> getOpsPickupPoints({required int branchId}) async {
+    try {
+      final res = await _apiClient.get(
+        '/api/v1/ops/pickup-points',
+        queryParams: {'branch_id': branchId.toString()},
+      );
+      if (res is List) {
+        return res.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+      if (res is Map) {
+        final raw = res['pickup_points'] ?? res['data'] ?? [];
+        if (raw is List) {
+          return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        }
+      }
+    } catch (e) {
+      debugPrint('Error getting ops pickup points: $e');
+    }
+    return [];
+  }
+
+  Future<List<Map<String, dynamic>>> getOpsShelves({required int pickupPointId}) async {
+    try {
+      final res = await _apiClient.get(
+        '/api/v1/ops/pickup-points/$pickupPointId/shelves',
+      );
+      if (res is List) {
+        return res.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+      if (res is Map) {
+        final raw = res['shelves'] ?? res['data'] ?? [];
+        if (raw is List) {
+          return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        }
+      }
+    } catch (e) {
+      debugPrint('Error getting ops shelves: $e');
+    }
+    return [];
+  }
+
+  Future<Map<String, dynamic>> assignPickupPointAndShelf({
+    required dynamic shipmentIdOrTracking,
+    required int pickupPointId,
+    required int shelfId,
+    String? notes,
+  }) async {
+    final encoded = Uri.encodeComponent(shipmentIdOrTracking.toString().trim());
+    final body = <String, dynamic>{
+      'pickup_point_id': pickupPointId,
+      'shelf_id': shelfId,
+      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+    };
+    final res = await _apiClient.post('/api/v1/ops/shipments/$encoded/assign-pickup-point', body);
+    return res is Map<String, dynamic> ? res : <String, dynamic>{};
+  }
+
+  Future<List<Map<String, dynamic>>> getOpsCouriers({int? branchId, String? search}) async {
+    try {
+      final query = <String, String>{};
+      if (branchId != null && branchId > 0) query['branch_id'] = branchId.toString();
+      if (search != null && search.trim().isNotEmpty) query['search'] = search.trim();
+      final res = await _apiClient.get(
+        '/api/v1/ops/couriers',
+        queryParams: query.isNotEmpty ? query : null,
+      );
+      if (res is List) {
+        return res.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+      if (res is Map) {
+        final raw = res['couriers'] ?? res['data'] ?? [];
+        if (raw is List) {
+          return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        }
+      }
+    } catch (e) {
+      debugPrint('Error getting ops couriers: $e');
+    }
+    return [];
+  }
+
+  Future<Map<String, dynamic>> assignCourier({
+    required dynamic shipmentIdOrTracking,
+    required int courierId,
+    String? notes,
+  }) async {
+    final encoded = Uri.encodeComponent(shipmentIdOrTracking.toString().trim());
+    final body = <String, dynamic>{
+      'courier_id': courierId,
+      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+    };
+    final res = await _apiClient.post('/api/v1/ops/shipments/$encoded/assign-courier', body);
+    return res is Map<String, dynamic> ? res : <String, dynamic>{};
+  }
+
+  Future<List<Map<String, dynamic>>> getThirdPartyCarriers({String? search}) async {
+    try {
+      final query = <String, String>{};
+      if (search != null && search.trim().isNotEmpty) query['search'] = search.trim();
+      final res = await _apiClient.get(
+        '/api/v1/ops/third-party-carriers',
+        queryParams: query.isNotEmpty ? query : null,
+      );
+      if (res is List) {
+        return res.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+      if (res is Map) {
+        final raw = res['carriers'] ?? res['data'] ?? [];
+        if (raw is List) {
+          return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        }
+      }
+    } catch (e) {
+      debugPrint('Error getting third party carriers: $e');
+    }
+    return [];
+  }
+
+  Future<Map<String, dynamic>> handoverThirdParty({
+    required dynamic shipmentIdOrTracking,
+    required int thirdPartyPartnerId,
+    required String thirdPartyTrackingNumber,
+    String? notes,
+  }) async {
+    final encoded = Uri.encodeComponent(shipmentIdOrTracking.toString().trim());
+    final body = <String, dynamic>{
+      'third_party_partner_id': thirdPartyPartnerId,
+      'third_party_tracking_number': thirdPartyTrackingNumber.trim(),
+      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+    };
+    final res = await _apiClient.post('/api/v1/ops/shipments/$encoded/handover-third-party', body);
+    return res is Map<String, dynamic> ? res : <String, dynamic>{};
+  }
+
+  Future<List<ShipmentModel>> getReadyForDelivery({
+    int? branchId,
+    int? pickupPointId,
+    String? search,
+  }) async {
+    final query = <String, String>{};
+    if (branchId != null) query['branch_id'] = branchId.toString();
+    if (pickupPointId != null) query['pickup_point_id'] = pickupPointId.toString();
+    if (search != null && search.trim().isNotEmpty) query['search'] = search.trim();
+    final res = await _apiClient.get(
+      '/api/v1/ops/shipments/ready-for-delivery',
+      queryParams: query.isNotEmpty ? query : null,
+    );
+    return _parseShipmentsList(res);
   }
 }
 

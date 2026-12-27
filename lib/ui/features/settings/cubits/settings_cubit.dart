@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/storage/local_storage.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/localization/app_strings.dart';
 
 class SettingsState {
   final ThemeMode themeMode;
@@ -45,6 +46,7 @@ class SettingsCubit extends Cubit<SettingsState> {
     final url = await LocalStorage.getBaseUrl();
     final lang = await LocalStorage.getLang();
     final locale = lang == 'en' ? const Locale('en') : const Locale('ar');
+    AppStrings.setLocale(locale.languageCode);
     emit(state.copyWith(themeMode: mode, baseUrl: url, locale: locale));
   }
 
@@ -61,17 +63,31 @@ class SettingsCubit extends Cubit<SettingsState> {
   }
 
   void setLocale(Locale newLocale) {
-    emit(state.copyWith(locale: newLocale));
+    final code = newLocale.languageCode == 'en' ? 'en' : 'ar';
+    AppStrings.setLocale(code);
+    LocalStorage.saveLang(code);
+    emit(state.copyWith(locale: Locale(code)));
+  }
+
+  Future<void> syncFromUserLang(String? lang) async {
+    if (lang == null || lang.isEmpty) return;
+    final code = lang.toLowerCase().startsWith('en') ? 'en' : 'ar';
+    if (state.locale.languageCode == code) return;
+    await LocalStorage.saveLang(code);
+    AppStrings.setLocale(code);
+    emit(state.copyWith(locale: Locale(code)));
   }
 
   Future<void> setLanguage(String lang) async {
     // lang: 'ar' or 'en'
-    await LocalStorage.saveLang(lang);
-    final newLocale = lang == 'en' ? const Locale('en') : const Locale('ar');
+    final code = lang == 'en' ? 'en' : 'ar';
+    await LocalStorage.saveLang(code);
+    AppStrings.setLocale(code);
+    final newLocale = Locale(code);
     emit(state.copyWith(locale: newLocale));
     // Notify server
     try {
-      await _apiClient.put('/api/v1/auth/language', {'lang': lang});
+      await _apiClient.put('/api/v1/auth/language', {'lang': code});
     } catch (_) {
       // non-fatal: ignore if request fails (e.g. not logged in)
     }

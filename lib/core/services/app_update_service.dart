@@ -190,6 +190,10 @@ class AppUpdateService {
   static Future<bool> openStore(String url) async {
     try {
       final uri = Uri.parse(url);
+      if (uri.scheme != 'https') {
+        debugPrint('Blocked non-HTTPS store URL: $url');
+        return false;
+      }
       if (await canLaunchUrl(uri)) {
         return await launchUrl(uri, mode: LaunchMode.externalApplication);
       }

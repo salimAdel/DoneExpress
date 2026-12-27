@@ -67,10 +67,14 @@ class _TrackingViewState extends State<TrackingView> {
                 children: [
                   AppTextField(
                     controller: _inputController,
-                    hint: 'أدخل رقم الشحنة أو البوليصة (مثل DN000008)',
+                    hint: AppStrings.t('أدخل رقم الشحنة أو البوليصة (مثل DN000008)', 'Enter shipment or waybill number (e.g. DN000008)'),
                     prefixIcon: Icons.qr_code_scanner_rounded,
                     onPrefixIconTap: () async {
-                      final scanned = await QrScannerScreen.open(context, title: 'مسح باركود التتبع');
+                      final scanned = await QrScannerScreen.open(
+                        context,
+                        title: AppStrings.t('مسح باركود التتبع', 'Scan Tracking Barcode'),
+                      );
+                      if (!mounted) return;
                       if (scanned != null && scanned.isNotEmpty) {
                         _inputController.text = scanned;
                         _search();
@@ -80,7 +84,7 @@ class _TrackingViewState extends State<TrackingView> {
                   ),
                   const SizedBox(height: 12),
                   AppButton(
-                    text: 'تتبع الشحنة الآن',
+                    text: AppStrings.t('تتبع الشحنة الآن', 'Track Shipment Now'),
                     isLoading: vm.isLoading,
                     icon: Icons.search_rounded,
                     onPressed: _search,
@@ -101,7 +105,10 @@ class _TrackingViewState extends State<TrackingView> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'تعذر العثور على بوليصة الشحن برقم "${vm.trackingInput}". يرجى التأكد من الرقم.',
+                        AppStrings.t(
+                          'تعذر العثور على بوليصة الشحن برقم "${vm.trackingInput}". يرجى التأكد من الرقم.',
+                          'Could not find waybill "${vm.trackingInput}". Please check the number.',
+                        ),
                         style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.error),
                       ),
                     ),
@@ -121,10 +128,13 @@ class _TrackingViewState extends State<TrackingView> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          timeline.trackingNumber,
-                          style: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.w900, color: AppColors.primary),
+                        Expanded(
+                          child: Text(
+                            timeline.trackingNumber,
+                            style: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.w900, color: AppColors.primary),
+                          ),
                         ),
+                        const SizedBox(width: 8),
                         StatusBadge(status: timeline.currentState, label: timeline.currentStateLabel),
                       ],
                     ),
@@ -132,9 +142,24 @@ class _TrackingViewState extends State<TrackingView> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        _buildRoutePoint('فرع الانطلاق', timeline.originBranch.isNotEmpty ? timeline.originBranch : 'المركز الرئيسي', isDark),
-                        const Icon(Icons.arrow_back_rounded, color: AppColors.primary, size: 20),
-                        _buildRoutePoint('فرع الوجهة', timeline.destinationBranch.isNotEmpty ? timeline.destinationBranch : 'فرع الاستلام', isDark),
+                        Expanded(
+                          child: _buildRoutePoint(
+                            AppStrings.t('فرع الانطلاق', 'Origin Branch'),
+                            timeline.originBranch.isNotEmpty ? timeline.originBranch : AppStrings.t('المركز الرئيسي', 'Main Hub'),
+                            isDark,
+                          ),
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 8),
+                          child: Icon(Icons.arrow_back_rounded, color: AppColors.primary, size: 20),
+                        ),
+                        Expanded(
+                          child: _buildRoutePoint(
+                            AppStrings.t('فرع الوجهة', 'Destination Branch'),
+                            timeline.destinationBranch.isNotEmpty ? timeline.destinationBranch : AppStrings.t('فرع الاستلام', 'Pickup Branch'),
+                            isDark,
+                          ),
+                        ),
                       ],
                     ),
                   ],
@@ -148,12 +173,12 @@ class _TrackingViewState extends State<TrackingView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('سجل حركة الطرد ومحطات التوصيل', style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.bold)),
+                    Text(AppStrings.t('سجل حركة الطرد ومحطات التوصيل', 'Shipment Movement & Milestones'), style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 16),
                     if (timeline.events.isEmpty)
                       Padding(
                         padding: const EdgeInsets.all(16),
-                        child: Text('تم إنشاء البوليصة وجاري استلامها في الفرع', style: GoogleFonts.cairo(color: Colors.grey)),
+                        child: Text(AppStrings.t('تم إنشاء البوليصة وجاري استلامها في الفرع', 'Waybill created and pending receipt at branch'), style: GoogleFonts.cairo(color: Colors.grey)),
                       )
                     else
                       ListView.builder(

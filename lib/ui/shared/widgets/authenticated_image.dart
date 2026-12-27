@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
+import '../../../core/localization/app_strings.dart';
 import '../../../core/storage/local_storage.dart';
 import '../../../core/theme/app_colors.dart';
 
@@ -109,14 +110,7 @@ class _AuthenticatedImageWidgetState extends State<AuthenticatedImageWidget> {
         fullUrl = '$cleanBase$raw';
       }
 
-      // Append token query param if available and not present
-      Uri uri = Uri.parse(fullUrl);
-      if (token != null && token.isNotEmpty && !uri.queryParameters.containsKey('token')) {
-        final queryParams = Map<String, String>.from(uri.queryParameters);
-        queryParams['token'] = token;
-        uri = uri.replace(queryParameters: queryParams);
-      }
-
+      final uri = Uri.parse(fullUrl);
       _resolvedUrl = uri.toString();
 
       // Check in-memory cache
@@ -145,6 +139,9 @@ class _AuthenticatedImageWidgetState extends State<AuthenticatedImageWidget> {
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         final bytes = response.bodyBytes;
+        if (_globalImageMemoryCache.length >= 50) {
+          _globalImageMemoryCache.remove(_globalImageMemoryCache.keys.first);
+        }
         _globalImageMemoryCache[_resolvedUrl!] = bytes;
         if (mounted) {
           setState(() {
@@ -157,21 +154,30 @@ class _AuthenticatedImageWidgetState extends State<AuthenticatedImageWidget> {
         if (mounted) {
           setState(() {
             _isLoading = false;
-            _errorMessage = 'انتهت صلاحية الجلسة، يرجى إعادة تسجيل الدخول';
+            _errorMessage = AppStrings.t(
+              'انتهت صلاحية الجلسة، يرجى إعادة تسجيل الدخول',
+              'Session expired, please log in again',
+            );
           });
         }
       } else if (response.statusCode == 404) {
         if (mounted) {
           setState(() {
             _isLoading = false;
-            _errorMessage = 'الصورة غير متوفرة أو تم حذفها';
+            _errorMessage = AppStrings.t(
+              'الصورة غير متوفرة أو تم حذفها',
+              'Image is unavailable or has been deleted',
+            );
           });
         }
       } else {
         if (mounted) {
           setState(() {
             _isLoading = false;
-            _errorMessage = 'تعذر تحميل الصورة (${response.statusCode})';
+            _errorMessage = AppStrings.t(
+              'تعذر تحميل الصورة (${response.statusCode})',
+              'Failed to load image (${response.statusCode})',
+            );
           });
         }
       }
@@ -179,7 +185,10 @@ class _AuthenticatedImageWidgetState extends State<AuthenticatedImageWidget> {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _errorMessage = 'تعذر تحميل الصورة، تحقق من الاتصال';
+          _errorMessage = AppStrings.t(
+            'تعذر تحميل الصورة، تحقق من الاتصال',
+            'Failed to load image, check your connection',
+          );
         });
       }
     }
@@ -194,7 +203,7 @@ class _AuthenticatedImageWidgetState extends State<AuthenticatedImageWidget> {
       barrierColor: Colors.black87,
       builder: (ctx) => FullScreenImageViewer(
         imageBytes: _imageBytes!,
-        title: widget.title ?? 'عرض الصورة',
+        title: widget.title ?? AppStrings.t('عرض الصورة', 'View Image'),
       ),
     );
   }
@@ -210,19 +219,19 @@ class _AuthenticatedImageWidgetState extends State<AuthenticatedImageWidget> {
         width: widget.width,
         height: widget.height,
         color: isDark ? AppColors.darkCard : const Color(0xFFF1F5F9),
-        child: const Center(
+        child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              SizedBox(
+              const SizedBox(
                 width: 28,
                 height: 28,
                 child: CircularProgressIndicator(strokeWidth: 2.5),
               ),
-              SizedBox(height: 8),
+              const SizedBox(height: 8),
               Text(
-                'جاري تحميل الصورة...',
-                style: TextStyle(fontSize: 11, color: Colors.grey),
+                AppStrings.t('جاري تحميل الصورة...', 'Loading image...'),
+                style: const TextStyle(fontSize: 11, color: Colors.grey),
               ),
             ],
           ),
@@ -249,7 +258,7 @@ class _AuthenticatedImageWidgetState extends State<AuthenticatedImageWidget> {
               TextButton.icon(
                 onPressed: _loadImage,
                 icon: const Icon(Icons.refresh, size: 16),
-                label: Text('إعادة المحاولة', style: GoogleFonts.cairo(fontSize: 12)),
+                label: Text(AppStrings.t('إعادة المحاولة', 'Retry'), style: GoogleFonts.cairo(fontSize: 12)),
               ),
             ],
           ),
@@ -288,7 +297,7 @@ class _AuthenticatedImageWidgetState extends State<AuthenticatedImageWidget> {
                       const Icon(Icons.zoom_in, color: Colors.white, size: 14),
                       const SizedBox(width: 4),
                       Text(
-                        'اضغط للتكبير',
+                        AppStrings.t('اضغط للتكبير', 'Tap to zoom'),
                         style: GoogleFonts.cairo(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
                       ),
                     ],

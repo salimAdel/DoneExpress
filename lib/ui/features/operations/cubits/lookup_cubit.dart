@@ -62,14 +62,18 @@ class LookupCubit extends Cubit<LookupState> {
 
     try {
       final res = await _repository.lookupShipment(trimmed);
+      final dynamic rawShipment = res['shipment'] ??
+          (res['data'] is Map ? res['data']['shipment'] : null) ??
+          (res['id'] != null ? res : null);
+
       ShipmentModel? foundShipment;
-      if (res['shipment'] != null) {
-        foundShipment = ShipmentModel.fromJson(res['shipment']);
+      if (rawShipment is Map) {
+        foundShipment = ShipmentModel.fromJson(Map<String, dynamic>.from(rawShipment), isOps: true);
       }
 
       List<TrackingEventModel> events = [];
-      if (res['shipment'] != null && res['shipment']['tracking_events'] is List) {
-        final eventsList = res['shipment']['tracking_events'] as List;
+      if (rawShipment is Map && rawShipment['tracking_events'] is List) {
+        final eventsList = rawShipment['tracking_events'] as List;
         events = eventsList.map((e) => TrackingEventModel.fromJson(e)).toList();
       }
 

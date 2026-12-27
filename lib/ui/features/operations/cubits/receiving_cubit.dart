@@ -46,6 +46,7 @@ class ReceivingState {
     bool? canViewAllBranches,
     int? lockedBranchId,
     String? lockedBranchName,
+    bool clearLockedBranch = false,
     bool? filterIsImport,
     bool clearFilterImport = false,
     String? searchQuery,
@@ -59,8 +60,8 @@ class ReceivingState {
       branches: branches ?? this.branches,
       selectedBranchId: clearSelectedBranch ? null : (selectedBranchId ?? this.selectedBranchId),
       canViewAllBranches: canViewAllBranches ?? this.canViewAllBranches,
-      lockedBranchId: lockedBranchId ?? this.lockedBranchId,
-      lockedBranchName: lockedBranchName ?? this.lockedBranchName,
+      lockedBranchId: clearLockedBranch ? null : (lockedBranchId ?? this.lockedBranchId),
+      lockedBranchName: clearLockedBranch ? null : (lockedBranchName ?? this.lockedBranchName),
       filterIsImport: clearFilterImport ? null : (filterIsImport ?? this.filterIsImport),
       searchQuery: searchQuery ?? this.searchQuery,
     );
@@ -96,6 +97,7 @@ class ReceivingCubit extends Cubit<ReceivingState> {
       canViewAllBranches: canViewAllBranches,
       lockedBranchId: canViewAllBranches ? null : userBranchId,
       lockedBranchName: canViewAllBranches ? null : userBranchName,
+      clearLockedBranch: canViewAllBranches,
       selectedBranchId: canViewAllBranches ? null : userBranchId,
       clearSelectedBranch: canViewAllBranches,
     ));

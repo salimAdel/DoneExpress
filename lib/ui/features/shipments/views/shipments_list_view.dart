@@ -7,6 +7,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_text_field.dart';
+import '../../../shared/widgets/return_badge.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../auth/cubits/auth_cubit.dart';
 import '../view_models/shipments_view_model.dart';
@@ -25,7 +26,9 @@ class _ShipmentsListViewState extends State<ShipmentsListView> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<ShipmentsViewModel>().loadShipments();
+      if (!mounted) return;
+      final isEmployee = context.read<AuthViewModel>().user?.isEmployee == true;
+      context.read<ShipmentsViewModel>().loadShipments(isEmployee: isEmployee);
     });
   }
 
@@ -44,19 +47,21 @@ class _ShipmentsListViewState extends State<ShipmentsListView> {
 
     final filterTabs = isEmployee
         ? [
-            {'label': 'كافة الشحنات', 'state': ''},
-            {'label': 'بانتظار الاستلام', 'state': 'created'},
-            {'label': 'في المستودع', 'state': 'warehouse'},
-            {'label': 'في الطريق', 'state': 'in_transit'},
-            {'label': 'جاهز للتسليم', 'state': 'ready_for_pickup'},
-            {'label': 'تم التسليم', 'state': 'delivered'},
-            {'label': 'ملغية', 'state': 'cancelled'},
+            {'label': AppStrings.tabAll, 'state': ''},
+            {'label': AppStrings.t('بانتظار الاستلام', 'Pending Receipt'), 'state': 'created'},
+            {'label': AppStrings.t('في المستودع', 'In Warehouse'), 'state': 'warehouse'},
+            {'label': AppStrings.tabInTransit, 'state': 'in_transit'},
+            {'label': AppStrings.t('جاهز للتسليم', 'Ready for Pickup'), 'state': 'ready_for_pickup'},
+            {'label': AppStrings.tabDelivered, 'state': 'delivered'},
+            {'label': AppStrings.t('شحنات المرتجع', 'Return Shipments'), 'state': 'returns'},
+            {'label': AppStrings.tabCancelled, 'state': 'cancelled'},
           ]
         : [
             {'label': AppStrings.tabAll, 'state': ''},
             {'label': AppStrings.tabInTransit, 'state': 'in_transit'},
             {'label': AppStrings.tabDelivered, 'state': 'delivered'},
             {'label': AppStrings.tabCreated, 'state': 'created'},
+            {'label': AppStrings.t('شحنات المرتجع', 'Return Shipments'), 'state': 'returns'},
             {'label': AppStrings.tabCancelled, 'state': 'cancelled'},
           ];
 
@@ -78,20 +83,25 @@ class _ShipmentsListViewState extends State<ShipmentsListView> {
             // Search Input Header
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: AppTextField(
-                controller: _searchController,
-                hint: AppStrings.searchPlaceholder,
-                prefixIcon: Icons.search_rounded,
-                onSubmitted: (val) => shipmentsVm.setSearch(val),
-                suffixIcon: _searchController.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                        onPressed: () {
-                          _searchController.clear();
-                          shipmentsVm.setSearch('');
-                        },
-                      )
-                    : null,
+              child: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _searchController,
+                builder: (context, value, _) {
+                  return AppTextField(
+                    controller: _searchController,
+                    hint: AppStrings.searchPlaceholder,
+                    prefixIcon: Icons.search_rounded,
+                    onSubmitted: (val) => shipmentsVm.setSearch(val),
+                    suffixIcon: value.text.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () {
+                              _searchController.clear();
+                              shipmentsVm.setSearch('');
+                            },
+                          )
+                        : null,
+                  );
+                },
               ),
             ),
 
@@ -164,7 +174,7 @@ class _ShipmentsListViewState extends State<ShipmentsListView> {
                                   ElevatedButton.icon(
                                     onPressed: () => shipmentsVm.loadShipments(),
                                     icon: const Icon(Icons.refresh_rounded, size: 18),
-                                    label: const Text('إعادة المحاولة'),
+                                    label: Text(AppStrings.retry),
                                   ),
                                 ],
                               ),
@@ -212,16 +222,25 @@ class _ShipmentsListViewState extends State<ShipmentsListView> {
                                     Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
-                                        Row(
-                                          children: [
-                                            Text(
-                                              item.trackingNumber,
-                                              style: GoogleFonts.cairo(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w900,
-                                                color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                        Expanded(
+                                          child: Row(
+                                            children: [
+                                              Flexible(
+                                                child: Text(
+                                                  item.trackingNumber,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: GoogleFonts.cairo(
+                                                    fontSize: 14,
+                                                    fontWeight: FontWeight.w900,
+                                                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                                  ),
+                                                ),
                                               ),
-                                            ),
+                                              if (item.isReturn) ...[
+                                                const SizedBox(width: 6),
+                                                const ReturnBadge(compact: true),
+                                              ],
                                             IconButton(
                                               icon: const Icon(Icons.copy_rounded, size: 14),
                                               color: AppColors.primary,
@@ -230,33 +249,68 @@ class _ShipmentsListViewState extends State<ShipmentsListView> {
                                               onPressed: () {
                                                 Clipboard.setData(ClipboardData(text: item.trackingNumber));
                                                 ScaffoldMessenger.of(context).showSnackBar(
-                                                  const SnackBar(
+                                                  SnackBar(
                                                     content: Text(AppStrings.copySuccess),
-                                                    duration: Duration(seconds: 1),
+                                                    duration: const Duration(seconds: 1),
                                                   ),
                                                 );
                                               },
                                             ),
                                           ],
                                         ),
+                                        ),
+                                        const SizedBox(width: 8),
                                         StatusBadge(status: item.status, label: item.statusLabel),
                                       ],
                                     ),
+                                    if (!isEmployee && item.isImport && item.canEdit && !item.hasMerchantTracking) ...[
+                                      const SizedBox(height: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                        decoration: BoxDecoration(
+                                          color: isDark
+                                              ? Colors.amber.withValues(alpha: 0.14)
+                                              : const Color(0xFFFFFBEB),
+                                          borderRadius: BorderRadius.circular(10),
+                                          border: Border.all(
+                                            color: Colors.amber.shade600.withValues(alpha: 0.45),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(Icons.qr_code_2_rounded, size: 14, color: Colors.amber.shade800),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              AppStrings.t('بانتظار إضافة رقم التتبع — اضغط للتعديل', 'Waiting for tracking number — tap to add'),
+                                              style: GoogleFonts.cairo(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w700,
+                                                color: isDark ? Colors.amber.shade200 : Colors.amber.shade900,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
                                     const SizedBox(height: 10),
                                     Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
-                                        Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              item.receiver?.name ?? 'مستلم غير محدد',
-                                              style: GoogleFonts.cairo(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w700,
-                                                color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                item.receiver?.name ?? AppStrings.t('مستلم غير محدد', 'Unspecified recipient'),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: GoogleFonts.cairo(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                                ),
                                               ),
-                                            ),
                                             if (item.receiver?.phone != null)
                                               Text(
                                                 item.receiver!.phone,
@@ -266,6 +320,7 @@ class _ShipmentsListViewState extends State<ShipmentsListView> {
                                                 ),
                                               ),
                                           ],
+                                        ),
                                         ),
                                         Column(
                                           crossAxisAlignment: CrossAxisAlignment.end,
@@ -287,6 +342,14 @@ class _ShipmentsListViewState extends State<ShipmentsListView> {
                                                   color: isDark ? Colors.white70 : const Color(0xFF334155),
                                                 ),
                                               ),
+                                            if (item.currentBranch != null)
+                                              Text(
+                                                '${AppStrings.t('الفرع الحالي:', 'Current Branch:')} ${item.currentBranch!.name}',
+                                                style: GoogleFonts.cairo(
+                                                  fontSize: 10,
+                                                  color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
+                                                ),
+                                              ),
                                           ],
                                         ),
                                       ],
@@ -297,7 +360,7 @@ class _ShipmentsListViewState extends State<ShipmentsListView> {
                                         spacing: 8,
                                         runSpacing: 6,
                                         children: [
-                                          if (item.status == 'created' || item.status == 'draft')
+                                          if (authVm.user?.canReceiveShipment(item) == true)
                                             InkWell(
                                               onTap: () => context.go('/ops/receive'),
                                               borderRadius: BorderRadius.circular(8),
@@ -313,12 +376,12 @@ class _ShipmentsListViewState extends State<ShipmentsListView> {
                                                   children: [
                                                     const Icon(Icons.inventory_2_outlined, size: 14, color: Colors.blue),
                                                     const SizedBox(width: 4),
-                                                    Text('استلام الطرد', style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.blue)),
+                                                    Text(AppStrings.t('استلام الطرد', 'Receive Package'), style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.blue)),
                                                   ],
                                                 ),
                                               ),
                                             ),
-                                          if (item.status == 'ready_for_pickup' || item.status == 'in_transit' || item.status == 'warehouse')
+                                          if (authVm.user?.canDeliverShipment(item) == true)
                                             InkWell(
                                               onTap: () => context.go('/ops/deliver'),
                                               borderRadius: BorderRadius.circular(8),
@@ -334,7 +397,7 @@ class _ShipmentsListViewState extends State<ShipmentsListView> {
                                                   children: [
                                                     const Icon(Icons.handshake_outlined, size: 14, color: Colors.green),
                                                     const SizedBox(width: 4),
-                                                    Text('تسليم للعميل', style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.green)),
+                                                    Text(AppStrings.t('تسليم للعميل', 'Deliver to Customer'), style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.green)),
                                                   ],
                                                 ),
                                               ),
@@ -354,7 +417,7 @@ class _ShipmentsListViewState extends State<ShipmentsListView> {
                                                 children: [
                                                   const Icon(Icons.radar_rounded, size: 14, color: AppColors.primary),
                                                   const SizedBox(width: 4),
-                                                  Text('تتبع المسار', style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.primary)),
+                                                  Text(AppStrings.t('تتبع المسار', 'Track Route'), style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.primary)),
                                                 ],
                                               ),
                                             ),
@@ -366,12 +429,16 @@ class _ShipmentsListViewState extends State<ShipmentsListView> {
                                     Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
-                                        Text(
-                                          'عرض كافة بيانات الشحنة',
-                                          style: GoogleFonts.cairo(
-                                            fontSize: 11,
-                                            color: AppColors.primary,
-                                            fontWeight: FontWeight.bold,
+                                        Flexible(
+                                          child: Text(
+                                            AppStrings.t('عرض كافة بيانات الشحنة', 'View all shipment details'),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: GoogleFonts.cairo(
+                                              fontSize: 11,
+                                              color: AppColors.primary,
+                                              fontWeight: FontWeight.bold,
+                                            ),
                                           ),
                                         ),
                                         const Icon(Icons.arrow_forward_ios_rounded, size: 12, color: AppColors.primary),

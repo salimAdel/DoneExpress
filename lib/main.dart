@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -38,6 +39,10 @@ import 'ui/features/operations/cubits/delivery_cubit.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Enable full edge-to-edge display behind status bar and navigation bar
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(AppTheme.lightOverlayStyle);
 
   // Initialize offline caching (Hive)
   await LocalCacheService.init();
@@ -81,6 +86,7 @@ void main() async {
     authCubit.initialize(),
     settingsCubit.initialize(),
   ]);
+  await settingsCubit.syncFromUserLang(authCubit.state.user?.lang);
 
   runApp(
     MultiRepositoryProvider(
@@ -157,28 +163,70 @@ class _DoneExpressAppState extends State<DoneExpressApp> {
   late final _router = createRouter(context.read<AuthCubit>());
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final authCubit = context.read<AuthCubit>();
+      if (authCubit.state.isAuthenticated && NotificationService().hasPendingPayload) {
+        Future.delayed(const Duration(milliseconds: 120), () {
+          NotificationService().consumePendingNotification();
+        });
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return BlocBuilder<SettingsCubit, SettingsState>(
-      builder: (context, settingsState) {
-        return MaterialApp.router(
-          title: 'DoneExpress',
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
-          themeMode: settingsState.themeMode,
-          locale: settingsState.locale,
-          supportedLocales: const [
-            Locale('ar'),
-            Locale('en'),
-          ],
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          routerConfig: _router,
-        );
+    return BlocListener<AuthCubit, AuthState>(
+      listenWhen: (prev, curr) =>
+          (prev.user?.lang != curr.user?.lang && curr.user?.lang != null) ||
+          (!prev.isAuthenticated && curr.isAuthenticated),
+      listener: (context, authState) {
+        if (authState.user?.lang != null) {
+          context.read<SettingsCubit>().syncFromUserLang(authState.user?.lang);
+        }
+        if (authState.isAuthenticated && NotificationService().hasPendingPayload) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            Future.delayed(const Duration(milliseconds: 150), () {
+              NotificationService().consumePendingNotification();
+            });
+          });
+        }
       },
+      child: BlocBuilder<SettingsCubit, SettingsState>(
+        builder: (context, settingsState) {
+          return MaterialApp.router(
+            title: 'DoneExpress',
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.lightTheme,
+            darkTheme: AppTheme.darkTheme,
+            themeMode: settingsState.themeMode,
+            locale: settingsState.locale,
+            supportedLocales: const [
+              Locale('ar'),
+              Locale('en'),
+            ],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            builder: (context, child) {
+              final isDark = Theme.of(context).brightness == Brightness.dark;
+              final overlayStyle = isDark
+                  ? AppTheme.darkOverlayStyle
+                  : AppTheme.lightOverlayStyle;
+              SystemChrome.setSystemUIOverlayStyle(overlayStyle);
+              return AnnotatedRegion<SystemUiOverlayStyle>(
+                value: overlayStyle,
+                child: child ?? const SizedBox.shrink(),
+              );
+            },
+            routerConfig: _router,
+          );
+        },
+      ),
     );
   }
 }

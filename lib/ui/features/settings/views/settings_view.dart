@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
@@ -107,7 +108,7 @@ class SettingsView extends StatelessWidget {
                       ),
                       child: const Icon(Icons.dark_mode_outlined, color: Colors.amber, size: 20),
                     ),
-                    title: Text('الوضع الليلي (Dark Mode)', style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
+                    title: Text(AppStrings.darkMode, style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
                     trailing: Switch(
                       value: settingsVm.isDarkMode,
                       activeColor: AppColors.primary,
@@ -126,7 +127,7 @@ class SettingsView extends StatelessWidget {
                       ),
                       child: const Icon(Icons.language_rounded, color: Colors.blue, size: 20),
                     ),
-                    title: Text('لغة التطبيق', style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
+                    title: Text(AppStrings.appLanguage, style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -142,7 +143,7 @@ class SettingsView extends StatelessWidget {
                               border: Border.all(color: AppColors.primary),
                             ),
                             child: Text(
-                              'عربي',
+                              AppStrings.arabicLabel,
                               style: GoogleFonts.cairo(
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
@@ -164,7 +165,7 @@ class SettingsView extends StatelessWidget {
                               border: Border.all(color: AppColors.primary),
                             ),
                             child: Text(
-                              'EN',
+                              AppStrings.englishLabel,
                               style: GoogleFonts.cairo(
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
@@ -176,28 +177,30 @@ class SettingsView extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const Divider(height: 1),
+                  if (kDebugMode) ...[
+                    const Divider(height: 1),
 
-                  // Backend Server URL
-                  ListTile(
-                    leading: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Colors.teal.withOpacity(0.15),
-                        borderRadius: BorderRadius.circular(10),
+                    // Backend Server URL
+                    ListTile(
+                      leading: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: Colors.teal.withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(Icons.dns_outlined, color: Colors.teal, size: 20),
                       ),
-                      child: const Icon(Icons.dns_outlined, color: Colors.teal, size: 20),
+                      title: Text('عنوان خادم الربط', style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
+                      subtitle: Text(
+                        settingsVm.baseUrl,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.cairo(fontSize: 11, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext),
+                      ),
+                      trailing: const Icon(Icons.edit_outlined, size: 18),
+                      onTap: () => _showEditUrlDialog(context, settingsVm),
                     ),
-                    title: Text('عنوان خادم الربط', style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
-                    subtitle: Text(
-                      settingsVm.baseUrl,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.cairo(fontSize: 11, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext),
-                    ),
-                    trailing: const Icon(Icons.edit_outlined, size: 18),
-                    onTap: () => _showEditUrlDialog(context, settingsVm),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -292,7 +295,7 @@ class SettingsView extends StatelessWidget {
           ),
         ],
       ),
-    ).whenComplete(() => controller.dispose());
+    );
   }
 }
 

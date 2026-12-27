@@ -10,16 +10,7 @@ class MetadataService {
   MetadataService({required ApiClient apiClient}) : _apiClient = apiClient;
 
   Future<AllowedBranchesModel> getBranches() async {
-    dynamic response;
-    try {
-      response = await _apiClient.get('/api/v1/store/branches');
-    } on ApiException catch (e) {
-      if (e.statusCode == 404) {
-        response = await _apiClient.get('/api/v1/portal/coverage/destinations');
-      } else {
-        rethrow;
-      }
-    }
+    final response = await _apiClient.get('/api/v1/store/branches');
 
     if (response is Map<String, dynamic>) {
       return AllowedBranchesModel.fromJson(response);
@@ -165,29 +156,24 @@ class MetadataService {
   }
 
   Future<List<Map<String, dynamic>>> getHandlingAlerts() async {
-    for (final path in const [
-      '/api/v1/store/handling-alerts',
-      '/api/v1/ops/handling-alerts',
-    ]) {
-      try {
-        final response = await _apiClient.get(path);
-        if (response is List) {
-          return response
+    try {
+      final response = await _apiClient.get('/api/v1/store/handling-alerts');
+      if (response is List) {
+        return response
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
+      if (response is Map) {
+        final data = response['alerts'] ?? response['data'] ?? response['items'];
+        if (data is List) {
+          return data
               .whereType<Map>()
               .map((e) => Map<String, dynamic>.from(e))
               .toList();
         }
-        if (response is Map) {
-          final data = response['alerts'] ?? response['data'] ?? response['items'];
-          if (data is List) {
-            return data
-                .whereType<Map>()
-                .map((e) => Map<String, dynamic>.from(e))
-                .toList();
-          }
-        }
-      } catch (_) {}
-    }
+      }
+    } catch (_) {}
     return [];
   }
 }

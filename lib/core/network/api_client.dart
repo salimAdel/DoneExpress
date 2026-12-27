@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import '../localization/app_strings.dart';
 import '../storage/local_storage.dart';
 
 class ApiException implements Exception {
@@ -14,7 +16,7 @@ class ApiException implements Exception {
 }
 
 class ApiClient {
-  Future<Map<String, String>> _buildHeaders() async {
+  Future<Map<String, String>> _buildHeaders({bool includeBranchHeader = false}) async {
     final token = await LocalStorage.getToken();
     final lang = await LocalStorage.getLang();
     final headers = {
@@ -26,12 +28,24 @@ class ApiClient {
       headers['Authorization'] = 'Bearer $token';
       headers['X-API-Key'] = token;
     }
+    if (includeBranchHeader) {
+      final activeBranchId = await LocalStorage.getActiveBranchId();
+      if (activeBranchId != null && activeBranchId > 0) {
+        headers['X-Branch-Id'] = activeBranchId.toString();
+      }
+    }
     return headers;
   }
 
   Uri _buildUri(String base, String endpoint) {
     var cleanBase = base.trim().replaceAll(RegExp(r'/+$'), '');
-    if (!cleanBase.startsWith('http://') && !cleanBase.startsWith('https://')) {
+    if (!kDebugMode) {
+      if (cleanBase.startsWith('http://')) {
+        cleanBase = 'https://${cleanBase.substring(7)}';
+      } else if (!cleanBase.startsWith('https://')) {
+        cleanBase = 'https://$cleanBase';
+      }
+    } else if (!cleanBase.startsWith('http://') && !cleanBase.startsWith('https://')) {
       cleanBase = 'https://$cleanBase';
     }
     final cleanEndpoint = endpoint.startsWith('/') ? endpoint : '/$endpoint';
@@ -60,7 +74,8 @@ class ApiClient {
       uri = uri.replace(queryParameters: queryParams);
     }
 
-    final headers = await _buildHeaders();
+    final isOpsEndpoint = endpoint.contains('/api/v1/ops/');
+    final headers = await _buildHeaders(includeBranchHeader: isOpsEndpoint);
     final response = await _sendRequest(() => http.get(uri, headers: headers).timeout(const Duration(seconds: 25)));
     return _handleResponse(response);
   }
@@ -68,7 +83,8 @@ class ApiClient {
   Future<dynamic> post(String endpoint, dynamic body, {String? customBase}) async {
     final base = customBase ?? await LocalStorage.getBaseUrl();
     final uri = _buildUri(base, endpoint);
-    final headers = await _buildHeaders();
+    final isOpsEndpoint = endpoint.contains('/api/v1/ops/');
+    final headers = await _buildHeaders(includeBranchHeader: isOpsEndpoint);
 
     final response = await _sendRequest(() => http
         .post(uri, headers: headers, body: jsonEncode(body))
@@ -79,7 +95,8 @@ class ApiClient {
   Future<dynamic> put(String endpoint, dynamic body, {String? customBase}) async {
     final base = customBase ?? await LocalStorage.getBaseUrl();
     final uri = _buildUri(base, endpoint);
-    final headers = await _buildHeaders();
+    final isOpsEndpoint = endpoint.contains('/api/v1/ops/');
+    final headers = await _buildHeaders(includeBranchHeader: isOpsEndpoint);
 
     final response = await _sendRequest(() => http
         .put(uri, headers: headers, body: jsonEncode(body))
@@ -90,7 +107,8 @@ class ApiClient {
   Future<dynamic> delete(String endpoint, {String? customBase}) async {
     final base = customBase ?? await LocalStorage.getBaseUrl();
     final uri = _buildUri(base, endpoint);
-    final headers = await _buildHeaders();
+    final isOpsEndpoint = endpoint.contains('/api/v1/ops/');
+    final headers = await _buildHeaders(includeBranchHeader: isOpsEndpoint);
 
     final response = await _sendRequest(() => http.delete(uri, headers: headers).timeout(const Duration(seconds: 25)));
     return _handleResponse(response);
@@ -109,6 +127,12 @@ class ApiClient {
       if (response.statusCode == 401) {
         throw ApiException('جلسة الدخول منتهية، يرجى تسجيل الدخول', 401);
       }
+      if (response.statusCode == 403) {
+        throw ApiException(
+          AppStrings.t('ليس لديك صلاحية لتنفيذ هذه العملية', 'You do not have permission to perform this operation'),
+          403,
+        );
+      }
       throw ApiException('استجابة غير صالحة من الخادم (${response.statusCode})', response.statusCode);
     }
 
@@ -122,6 +146,17 @@ class ApiClient {
       }
       return jsonBody;
     } else {
+      if (response.statusCode == 403) {
+        final code = (jsonBody is Map<String, dynamic>)
+            ? (jsonBody['code'] ?? (jsonBody['error'] is Map ? jsonBody['error']['code'] : null))?.toString()
+            : null;
+        if (code == null || code.startsWith('FORBIDDEN')) {
+          throw ApiException(
+            AppStrings.t('ليس لديك صلاحية لتنفيذ هذه العملية', 'You do not have permission to perform this operation'),
+            403,
+          );
+        }
+      }
       String errorMsg = 'حدث خطأ (${response.statusCode})';
       if (jsonBody is Map<String, dynamic>) {
         if (jsonBody['error'] is Map) {

@@ -24,12 +24,10 @@ class AuthService {
     }
     final response = await _apiClient.post('/api/v1/auth/login', body);
     final map = response as Map<String, dynamic>;
-
-    try {
-      final userMap = map['user'] is Map ? map['user'] as Map<String, dynamic> : null;
-      final role = (userMap?['user_type'] ?? userMap?['type'] ?? '') as String?;
-      await NotificationService().registerTokenWithBackend(_apiClient, role: role);
-    } catch (_) {}
+    final token = map['token']?.toString().trim() ?? '';
+    if (token.isEmpty) {
+      throw ApiException('Authentication failed: missing token');
+    }
 
     return map;
   }
@@ -49,6 +47,55 @@ class AuthService {
       return map;
     }
     return {};
+  }
+
+  Future<Map<String, dynamic>> requestSignupOtp({
+    required String name,
+    required String phone,
+  }) async {
+    final response = await _apiClient.post('/api/v1/auth/signup/request-otp', {
+      'name': name.trim(),
+      'phone': phone.trim(),
+    });
+    if (response is Map) {
+      return Map<String, dynamic>.from(response);
+    }
+    return {};
+  }
+
+  Future<Map<String, dynamic>> verifySignupOtp({
+    required String phone,
+    required String otp,
+  }) async {
+    final response = await _apiClient.post('/api/v1/auth/signup/verify-otp', {
+      'phone': phone.trim(),
+      'otp': otp.trim(),
+    });
+    if (response is Map) {
+      return Map<String, dynamic>.from(response);
+    }
+    return {};
+  }
+
+  Future<Map<String, dynamic>> completeSignup({
+    required String name,
+    required String phone,
+    required String verificationToken,
+    required String password,
+  }) async {
+    final response = await _apiClient.post('/api/v1/auth/signup/complete', {
+      'name': name.trim(),
+      'phone': phone.trim(),
+      'verification_token': verificationToken.trim(),
+      'password': password,
+      'device_name': 'DoneExpress Flutter App',
+    });
+    final map = response is Map ? Map<String, dynamic>.from(response) : <String, dynamic>{};
+    final token = map['token']?.toString().trim() ?? '';
+    if (token.isEmpty) {
+      throw ApiException('Registration failed: missing token');
+    }
+    return map;
   }
 
   Future<void> logout() async {

@@ -52,6 +52,8 @@ class ShipmentsState {
 
 class ShipmentsCubit extends Cubit<ShipmentsState> {
   final ShippingRepository _shippingRepository;
+  bool _isEmployee = false;
+  int _detailsRequestSeq = 0;
 
   ShipmentsCubit({required ShippingRepository shippingRepository})
       : _shippingRepository = shippingRepository,
@@ -66,40 +68,58 @@ class ShipmentsCubit extends Cubit<ShipmentsState> {
   String get selectedState => state.selectedState;
   String get searchQuery => state.searchQuery;
 
-  Future<void> loadShipments() async {
+  Future<void> loadShipments({bool? isEmployee}) async {
+    if (isEmployee != null) _isEmployee = isEmployee;
     emit(state.copyWith(isLoading: true, clearError: true));
     try {
+      final isReturnsFilter = state.selectedState == 'returns';
       final list = await _shippingRepository.getShipments(
-        state: state.selectedState.isEmpty ? null : state.selectedState,
+        state: (state.selectedState.isEmpty || isReturnsFilter) ? null : state.selectedState,
         search: state.searchQuery.isEmpty ? null : state.searchQuery,
+        isEmployee: _isEmployee,
       );
-      emit(state.copyWith(shipments: list, isLoading: false, clearError: true));
+      final filtered = isReturnsFilter ? list.where((s) => s.isReturn).toList() : list;
+      emit(state.copyWith(shipments: filtered, isLoading: false, clearError: true));
     } catch (e) {
       emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
     }
   }
 
-  Future<void> loadShipmentDetails(String trackingOrName) async {
-    ShipmentModel? cached;
-    try {
-      cached = state.shipments.firstWhere(
-        (s) => s.name == trackingOrName || s.trackingNumber == trackingOrName,
-      );
-    } catch (_) {}
+  Future<void> loadShipmentDetails(String trackingOrName, {bool? isEmployee}) async {
+    if (isEmployee != null) _isEmployee = isEmployee;
+    final reqId = ++_detailsRequestSeq;
 
     emit(state.copyWith(
       isLoadingDetails: true,
       clearError: true,
-      currentShipment: cached,
+      clearCurrentShipment: true,
+      clearCurrentTimeline: true,
     ));
 
     try {
-      final item = await _shippingRepository.getShipment(trackingOrName);
+      if (_isEmployee) {
+        final res = await _shippingRepository.getOpsShipmentWithTimeline(trackingOrName);
+        if (reqId != _detailsRequestSeq) return;
+        emit(state.copyWith(
+          currentShipment: res.shipment,
+          currentTimeline: res.timeline,
+          isLoadingDetails: false,
+          clearError: true,
+        ));
+        return;
+      }
+
+      final item = await _shippingRepository.getShipment(
+        trackingOrName,
+        isEmployee: false,
+      );
+      if (reqId != _detailsRequestSeq) return;
       TrackingTimelineModel? timeline;
       try {
         final tNum = item.trackingNumber.isNotEmpty ? item.trackingNumber : trackingOrName;
-        timeline = await _shippingRepository.trackShipment(tNum);
+        timeline = await _shippingRepository.trackShipment(tNum, isEmployee: false);
       } catch (_) {}
+      if (reqId != _detailsRequestSeq) return;
 
       emit(state.copyWith(
         currentShipment: item,
@@ -108,6 +128,7 @@ class ShipmentsCubit extends Cubit<ShipmentsState> {
         clearError: true,
       ));
     } catch (e) {
+      if (reqId != _detailsRequestSeq) return;
       emit(state.copyWith(isLoadingDetails: false, errorMessage: e.toString()));
     }
   }

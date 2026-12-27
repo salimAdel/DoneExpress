@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../auth/view_models/auth_view_model.dart';
 import '../../../shared/widgets/app_card.dart';
 
@@ -46,14 +47,17 @@ class OperationsHubView extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'مرحباً بك، ${user?.name ?? 'الموظف'}',
-                        style: GoogleFonts.cairo(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
+                      Expanded(
+                        child: Text(
+                          '${AppStrings.t('مرحباً بك،', 'Welcome,')} ${user?.name ?? AppStrings.t('الموظف', 'Staff')}',
+                          style: GoogleFonts.cairo(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
@@ -61,7 +65,7 @@ class OperationsHubView extends StatelessWidget {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          'بوابة الموظف والفرع',
+                          AppStrings.t('بوابة الموظف والفرع', 'Staff & Branch Portal'),
                           style: GoogleFonts.cairo(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
@@ -76,11 +80,13 @@ class OperationsHubView extends StatelessWidget {
                     children: [
                       const Icon(Icons.location_on, size: 14, color: Colors.white70),
                       const SizedBox(width: 4),
-                      Text(
-                        'الفرع الحالي: ${partner?.branchName ?? 'الفرع الرئيسي'}',
-                        style: GoogleFonts.cairo(
-                          fontSize: 12,
-                          color: Colors.white70,
+                      Expanded(
+                        child: Text(
+                          '${AppStrings.t('الفرع الحالي:', 'Current Branch:')} ${authVm.user?.activeBranch?.name ?? partner?.branchName ?? AppStrings.t('الفرع الرئيسي', 'Main Branch')}',
+                          style: GoogleFonts.cairo(
+                            fontSize: 12,
+                            color: Colors.white70,
+                          ),
                         ),
                       ),
                     ],
@@ -91,7 +97,7 @@ class OperationsHubView extends StatelessWidget {
 
             const SizedBox(height: 20),
             Text(
-              'العمليات وإدارة الشحنات الميدانية',
+              AppStrings.t('العمليات وإدارة الشحنات الميدانية', 'Operations & Field Shipments'),
               style: GoogleFonts.cairo(
                 fontSize: 16,
                 fontWeight: FontWeight.w900,
@@ -111,45 +117,64 @@ class OperationsHubView extends StatelessWidget {
               children: [
                 _buildActionCard(
                   context,
-                  title: 'استعراض الشحنات',
-                  subtitle: 'عرض وبحث وتصفية كل الشحنات',
+                  title: AppStrings.t('استعراض الشحنات', 'Browse Shipments'),
+                  subtitle: AppStrings.t('عرض وبحث وتصفية كل الشحنات', 'View, search & filter all shipments'),
                   icon: Icons.all_inbox_rounded,
                   color: Colors.deepPurple.shade600,
                   onTap: () => context.push('/ops/shipments'),
                 ),
-                if (user?.permissions.canReceive ?? true)
+                if (user?.permissions.canReceive == true)
                   _buildActionCard(
                     context,
-                    title: 'استلام الشحنات والبكجات',
-                    subtitle: 'استلام قيد الانتظار وتصنيف الطرود',
+                    title: AppStrings.t('استلام الشحنات', 'Receive Shipments'),
+                    subtitle: AppStrings.t('استلام قيد الانتظار وتصنيف الطرود', 'Receive pending & classify packages'),
                     icon: Icons.inventory_2_outlined,
                     color: Colors.blue.shade700,
                     onTap: () => context.go('/ops/receive'),
                   ),
+                if (user?.canAccessTrips == true)
+                  _buildActionCard(
+                    context,
+                    title: AppStrings.t('رحلات النقل والتجميع', 'Transport & Trips'),
+                    subtitle: AppStrings.t('إنشاء رحلات، تجميع، وتفكيك', 'Create trips, consolidate & deconsolidate'),
+                    icon: Icons.local_shipping_outlined,
+                    color: Colors.indigo.shade600,
+                    onTap: () => context.go('/ops/trips'),
+                  ),
                 _buildActionCard(
                   context,
-                  title: 'رحلات النقل والتجميع',
-                  subtitle: 'إنشاء رحلات، تجميع، وتفكيك',
-                  icon: Icons.local_shipping_outlined,
-                  color: Colors.indigo.shade600,
-                  onTap: () => context.go('/ops/trips'),
-                ),
-                _buildActionCard(
-                  context,
-                  title: 'استعلام سريع ومسح',
-                  subtitle: 'تتبع باركود ومسار الشحنات',
+                  title: AppStrings.t('استعلام سريع ومسح', 'Quick Lookup & Scan'),
+                  subtitle: AppStrings.t('تتبع باركود ومسار الشحنات', 'Scan barcode & track shipments'),
                   icon: Icons.qr_code_scanner_rounded,
                   color: Colors.teal.shade700,
                   onTap: () => context.push('/ops/lookup'),
                 ),
-                if (user?.permissions.canDeliver ?? true)
+                if (user?.permissions.canDeliver == true)
                   _buildActionCard(
                     context,
-                    title: 'تسليم مباشر للعميل',
-                    subtitle: 'تسليم يدوي وتحصيل المبالغ COD',
+                    title: AppStrings.t('تسليم مباشر للعميل', 'Direct Handover'),
+                    subtitle: AppStrings.t('كود الاستلام، كاش عهدة، أو تحويل بنكي', 'OTP code, cash custody, or bank transfer'),
                     icon: Icons.handshake_outlined,
                     color: Colors.green.shade700,
                     onTap: () => context.go('/ops/deliver'),
+                  ),
+                if (user?.permissions.canDeliver == true)
+                  _buildActionCard(
+                    context,
+                    title: AppStrings.t('عهدتي وتحصيلاتي', 'My Custody & Collections'),
+                    subtitle: AppStrings.t('متابعة العهدة النقدية وحالة سندات البنك', 'Track open cash custody & bank receipts'),
+                    icon: Icons.account_balance_wallet_outlined,
+                    color: Colors.amber.shade800,
+                    onTap: () => context.push('/ops/custody'),
+                  ),
+                if ((user?.permissions.canManageShelves == true) || (user?.permissions.canDeliver == true))
+                  _buildActionCard(
+                    context,
+                    title: AppStrings.t('تجهيز وتسليم الشحنات', 'Prepare Delivery'),
+                    subtitle: AppStrings.t('نقطة استلام ورف، مندوب، أو ناقل خارجي', 'Pickup shelf, courier, or 3PL carrier'),
+                    icon: Icons.store_mall_directory_outlined,
+                    color: Colors.orange.shade700,
+                    onTap: () => context.push('/ops/lookup'),
                   ),
               ],
             ),

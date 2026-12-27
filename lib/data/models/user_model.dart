@@ -1,8 +1,12 @@
 import 'branch_model.dart';
+import 'shipment_model.dart';
 
 class OpsPermissions {
   final bool canReceive;
   final bool canDeliver;
+  final bool canReportFailedDelivery;
+  final bool canViewCustody;
+  final bool canViewCommissions;
   final bool canManageShelves;
   final bool canCreateTrip;
   final bool canDepartArriveTrip;
@@ -11,14 +15,17 @@ class OpsPermissions {
   final bool canViewAllBranches;
 
   const OpsPermissions({
-    this.canReceive = true,
-    this.canDeliver = true,
-    this.canManageShelves = true,
-    this.canCreateTrip = true,
-    this.canDepartArriveTrip = true,
-    this.canDeconsolidate = true,
-    this.canCloseTrip = true,
-    this.canViewAllBranches = true,
+    this.canReceive = false,
+    this.canDeliver = false,
+    this.canReportFailedDelivery = false,
+    this.canViewCustody = false,
+    this.canViewCommissions = false,
+    this.canManageShelves = false,
+    this.canCreateTrip = false,
+    this.canDepartArriveTrip = false,
+    this.canDeconsolidate = false,
+    this.canCloseTrip = false,
+    this.canViewAllBranches = false,
   });
 
   factory OpsPermissions.fromJson(dynamic rawJson) {
@@ -28,12 +35,15 @@ class OpsPermissions {
     final json = Map<String, dynamic>.from(rawJson);
     bool parseFlag(String snakeKey, String camelKey) {
       final val = json.containsKey(snakeKey) ? json[snakeKey] : json[camelKey];
-      return val != false;
+      return val == true;
     }
 
     return OpsPermissions(
       canReceive: parseFlag('can_receive', 'canReceive'),
       canDeliver: parseFlag('can_deliver', 'canDeliver'),
+      canReportFailedDelivery: parseFlag('can_report_failed_delivery', 'canReportFailedDelivery'),
+      canViewCustody: parseFlag('can_view_custody', 'canViewCustody'),
+      canViewCommissions: parseFlag('can_view_commissions', 'canViewCommissions'),
       canManageShelves: parseFlag('can_manage_shelves', 'canManageShelves'),
       canCreateTrip: parseFlag('can_create_trip', 'canCreateTrip'),
       canDepartArriveTrip: parseFlag('can_depart_arrive_trip', 'canDepartArriveTrip'),
@@ -46,6 +56,9 @@ class OpsPermissions {
   Map<String, dynamic> toJson() => {
     'can_receive': canReceive,
     'can_deliver': canDeliver,
+    'can_report_failed_delivery': canReportFailedDelivery,
+    'can_view_custody': canViewCustody,
+    'can_view_commissions': canViewCommissions,
     'can_manage_shelves': canManageShelves,
     'can_create_trip': canCreateTrip,
     'can_depart_arrive_trip': canDepartArriveTrip,
@@ -65,6 +78,10 @@ class UserModel {
   final PartnerModel? partner;
   final String? role;
   final bool isHq;
+  final bool isCourierFlag;
+  final String? courierPaymentType;
+  final Map<String, dynamic>? pickupPoint;
+  final String? lang;
   final OpsPermissions permissions;
   final BranchModel? activeBranch;
   final List<BranchModel> allowedBranches;
@@ -79,18 +96,114 @@ class UserModel {
     this.partner,
     this.role,
     this.isHq = false,
+    this.isCourierFlag = false,
+    this.courierPaymentType,
+    this.pickupPoint,
+    this.lang,
     this.permissions = const OpsPermissions(),
     this.activeBranch,
     this.allowedBranches = const [],
   });
 
-  bool get isEmployee =>
-      userType == 'employee' ||
+  bool get isCourier =>
+      isCourierFlag ||
+      role?.toLowerCase() == 'courier' ||
       userType == 'courier' ||
-      userType == 'driver' ||
+      userType == 'driver';
+
+  bool get isEmployee =>
+      isCourier ||
+      userType == 'employee' ||
       userType == 'admin' ||
       userType == 'operations';
+  bool get isBranchEmployee => isEmployee && !isCourier;
   bool get isCustomer => !isEmployee;
+
+  String get homeRoute =>
+      isCourier ? '/courier/deliveries' : (isEmployee ? '/ops/hub' : '/dashboard');
+
+  bool canReportFailedDeliveryForShipment(ShipmentModel shipment) {
+    if (!isEmployee) return false;
+    final hasPerm = permissions.canReportFailedDelivery || (isCourier && permissions.canDeliver);
+    if (!hasPerm) return false;
+    if (shipment.status != 'ready_for_pickup') return false;
+    if (isCourier) return true;
+    if (hasAllBranchesAccess) return true;
+    return isBranchAuthorized(shipment.currentBranch?.id);
+  }
+
+  bool get hasAllBranchesAccess => isHq || permissions.canViewAllBranches;
+
+  Set<int> get authorizedBranchIds {
+    if (allowedBranches.isNotEmpty) {
+      return allowedBranches.map((b) => b.id).where((id) => id > 0).toSet();
+    }
+    if (activeBranch != null && activeBranch!.id > 0) {
+      return {activeBranch!.id};
+    }
+    if (partner?.branchId != null && partner!.branchId! > 0) {
+      return {partner!.branchId!};
+    }
+    return const {};
+  }
+
+  bool isBranchAuthorized(int? branchId) {
+    if (hasAllBranchesAccess) return true;
+    if (branchId == null || branchId <= 0) return false;
+    return authorizedBranchIds.contains(branchId);
+  }
+
+  int? _effectiveReceivingBranchId(ShipmentModel shipment) {
+    final currentId = shipment.currentBranch?.id;
+    if (currentId != null && currentId > 0) return currentId;
+    final originId = shipment.originBranch?.id;
+    if (originId != null && originId > 0) return originId;
+    return null;
+  }
+
+  bool get canAccessTrips =>
+      permissions.canCreateTrip ||
+      permissions.canDepartArriveTrip ||
+      permissions.canDeconsolidate ||
+      permissions.canCloseTrip;
+
+  bool canReceiveShipment(ShipmentModel shipment) {
+    if (!isEmployee || !permissions.canReceive) return false;
+    if (shipment.status != 'created' && shipment.status != 'draft' && shipment.status != 'received') {
+      return false;
+    }
+    if (hasAllBranchesAccess) return true;
+    return isBranchAuthorized(_effectiveReceivingBranchId(shipment));
+  }
+
+  bool canDeliverShipment(ShipmentModel shipment) {
+    if (!isEmployee || !permissions.canDeliver) return false;
+    final validStatus = shipment.deliveryMethod == 'pickup_point'
+        ? shipment.status == 'ready_for_pickup'
+        : (shipment.status == 'ready_for_pickup' || shipment.status == 'warehouse');
+    if (!validStatus) return false;
+    if (hasAllBranchesAccess) return true;
+    return isBranchAuthorized(shipment.currentBranch?.id);
+  }
+
+  bool canManageShelfForShipment(ShipmentModel shipment) {
+    if (!isEmployee || !permissions.canManageShelves) return false;
+    if (shipment.status != 'warehouse' && shipment.status != 'ready_for_pickup') {
+      return false;
+    }
+    if (hasAllBranchesAccess) return true;
+    return isBranchAuthorized(shipment.currentBranch?.id);
+  }
+
+  bool canPrepareDeliveryForShipment(ShipmentModel shipment) {
+    if (!isBranchEmployee) return false;
+    if (!permissions.canManageShelves && !permissions.canDeliver) return false;
+    if (shipment.status != 'warehouse' && shipment.status != 'ready_for_pickup') {
+      return false;
+    }
+    if (hasAllBranchesAccess) return true;
+    return isBranchAuthorized(shipment.currentBranch?.id);
+  }
 
   factory UserModel.fromJson(dynamic rawJson) {
     if (rawJson is! Map) {
@@ -114,6 +227,27 @@ class UserModel {
 
     final rawRole = userMap['role'] ?? json['role'];
     final rawIsHq = userMap['is_hq'] ?? userMap['isHq'] ?? json['is_hq'] ?? json['isHq'];
+    final rawIsCourier = userMap['is_courier'] ??
+        userMap['isCourier'] ??
+        json['is_courier'] ??
+        json['isCourier'];
+    final rawCourierPaymentType = userMap['courier_payment_type'] ??
+        userMap['courierPaymentType'] ??
+        json['courier_payment_type'] ??
+        json['courierPaymentType'];
+    final rawPickupPoint = userMap['pickup_point'] ??
+        userMap['pickupPoint'] ??
+        json['pickup_point'] ??
+        json['pickupPoint'];
+    final rawLang = (userMap['lang'] ?? json['lang'])?.toString().toLowerCase();
+    String? normalizedLang;
+    if (rawLang != null && rawLang.isNotEmpty) {
+      if (rawLang.startsWith('ar')) {
+        normalizedLang = 'ar';
+      } else if (rawLang.startsWith('en')) {
+        normalizedLang = 'en';
+      }
+    }
     final rawPermissions = userMap['permissions'] ?? json['permissions'];
     final rawActiveBranch = userMap['active_branch'] ??
         userMap['activeBranch'] ??
@@ -134,6 +268,15 @@ class UserModel {
       partner: partnerMap != null ? PartnerModel.fromJson(partnerMap) : null,
       role: rawRole is String && rawRole.isNotEmpty ? rawRole : null,
       isHq: rawIsHq == true,
+      isCourierFlag: rawIsCourier == true,
+      courierPaymentType:
+          rawCourierPaymentType is String && rawCourierPaymentType.isNotEmpty
+              ? rawCourierPaymentType
+              : null,
+      pickupPoint: rawPickupPoint is Map
+          ? Map<String, dynamic>.from(rawPickupPoint)
+          : null,
+      lang: normalizedLang,
       permissions: OpsPermissions.fromJson(rawPermissions),
       activeBranch: rawActiveBranch is Map
           ? BranchModel.fromJson(Map<String, dynamic>.from(rawActiveBranch))
@@ -157,6 +300,10 @@ class UserModel {
     PartnerModel? partner,
     String? role,
     bool? isHq,
+    bool? isCourierFlag,
+    String? courierPaymentType,
+    Map<String, dynamic>? pickupPoint,
+    String? lang,
     OpsPermissions? permissions,
     BranchModel? activeBranch,
     List<BranchModel>? allowedBranches,
@@ -171,6 +318,10 @@ class UserModel {
       partner: partner ?? this.partner,
       role: role ?? this.role,
       isHq: isHq ?? this.isHq,
+      isCourierFlag: isCourierFlag ?? this.isCourierFlag,
+      courierPaymentType: courierPaymentType ?? this.courierPaymentType,
+      pickupPoint: pickupPoint ?? this.pickupPoint,
+      lang: lang ?? this.lang,
       permissions: permissions ?? this.permissions,
       activeBranch: activeBranch ?? this.activeBranch,
       allowedBranches: allowedBranches ?? this.allowedBranches,
@@ -187,6 +338,10 @@ class UserModel {
     'partner': partner?.toJson(),
     'role': role,
     'is_hq': isHq,
+    'is_courier': isCourier,
+    'courier_payment_type': courierPaymentType,
+    'pickup_point': pickupPoint,
+    'lang': lang,
     'permissions': permissions.toJson(),
     'active_branch': activeBranch?.toJson(),
     'allowed_branches': allowedBranches.map((b) => b.toJson()).toList(),

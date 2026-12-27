@@ -7,7 +7,12 @@ import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/qr_scanner_screen.dart';
+import '../../../shared/widgets/app_button.dart';
+import '../../../shared/widgets/return_badge.dart';
+import '../../../../data/models/shipment_model.dart';
+import '../../auth/view_models/auth_view_model.dart';
 import '../view_models/lookup_view_model.dart';
+import '../widgets/prepare_delivery_sheet.dart';
 
 class ShipmentLookupView extends StatefulWidget {
   final String? initialQuery;
@@ -63,16 +68,16 @@ class _ShipmentLookupViewState extends State<ShipmentLookupView> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'استعلام ومسح الشحنات',
+                    AppStrings.t('استعلام ومسح الشحنات', 'Shipment Lookup & Scan'),
                     style: GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 10),
                   AppTextField(
-                    hint: 'أدخل رقم الشحنة، الباركود، أو هاتف المستلم...',
+                    hint: AppStrings.t('أدخل رقم الشحنة، الباركود، أو هاتف المستلم...', 'Enter tracking number, barcode, or receiver phone...'),
                     controller: _searchController,
                     prefixIcon: Icons.qr_code_scanner,
                     onPrefixIconTap: () async {
-                      final scanned = await QrScannerScreen.open(context, title: 'مسح باركود الشحنة للاستعلام');
+                      final scanned = await QrScannerScreen.open(context, title: AppStrings.t('مسح باركود الشحنة للاستعلام', 'Scan Shipment Barcode for Lookup'));
                       if (scanned != null && scanned.isNotEmpty) {
                         _searchController.text = scanned;
                         _onSearch();
@@ -112,21 +117,57 @@ class _ShipmentLookupViewState extends State<ShipmentLookupView> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          s.trackingNumber,
-                          style: GoogleFonts.cairo(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w900,
-                            color: AppColors.primary,
+                        Expanded(
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                s.trackingNumber,
+                                style: GoogleFonts.cairo(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w900,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                              if (s.isReturn) const ReturnBadge(compact: true),
+                            ],
                           ),
                         ),
+                        const SizedBox(width: 8),
                         StatusBadge(status: s.status, label: s.statusLabel),
                       ],
                     ),
+                    if (s.isReturn) ...[
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.deepOrange.withValues(alpha: 0.14) : Colors.deepOrange.shade50,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (s.returnReason != null && s.returnReason!.isNotEmpty)
+                              Text(
+                                '${AppStrings.t('سبب الإرجاع:', 'Return Reason:')} ${s.returnReasonLabel}',
+                                style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.w700),
+                              ),
+                            if (s.originalShipmentName != null && s.originalShipmentName!.isNotEmpty)
+                              Text(
+                                '${AppStrings.t('الشحنة الأصلية:', 'Original Shipment:')} ${s.originalShipmentName}',
+                                style: GoogleFonts.cairo(fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.w700),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                     if (s.clientOrderRef != null && s.clientOrderRef!.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       Text(
-                        'رقم الطلب في المتجر: ${s.clientOrderRef}',
+                        '${AppStrings.t('رقم الطلب في المتجر:', 'Store Order Ref:')} ${s.clientOrderRef}',
                         style: GoogleFonts.cairo(fontSize: 11, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext),
                       ),
                     ],
@@ -139,8 +180,8 @@ class _ShipmentLookupViewState extends State<ShipmentLookupView> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('فرع المصدر', style: GoogleFonts.cairo(fontSize: 11, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext)),
-                              Text(s.originBranch?.name ?? 'غير محدد', style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
+                              Text(AppStrings.t('فرع المصدر', 'Origin Branch'), style: GoogleFonts.cairo(fontSize: 11, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext)),
+                              Text(s.originBranch?.name ?? AppStrings.t('غير محدد', 'Unspecified'), style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
                             ],
                           ),
                         ),
@@ -149,8 +190,8 @@ class _ShipmentLookupViewState extends State<ShipmentLookupView> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
-                              Text('فرع الوجهة', style: GoogleFonts.cairo(fontSize: 11, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext)),
-                              Text(s.destinationBranch?.name ?? 'غير محدد', style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
+                              Text(AppStrings.t('فرع الوجهة', 'Destination Branch'), style: GoogleFonts.cairo(fontSize: 11, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext)),
+                              Text(s.destinationBranch?.name ?? AppStrings.t('غير محدد', 'Unspecified'), style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
                             ],
                           ),
                         ),
@@ -165,8 +206,8 @@ class _ShipmentLookupViewState extends State<ShipmentLookupView> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('المرسل / المتجر', style: GoogleFonts.cairo(fontSize: 11, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext)),
-                              Text(s.sender?.name ?? 'غير محدد', style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold)),
+                              Text(AppStrings.t('المرسل / المتجر', 'Sender / Store'), style: GoogleFonts.cairo(fontSize: 11, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext)),
+                              Text(s.sender?.name ?? AppStrings.t('غير محدد', 'Unspecified'), style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold)),
                               if (s.sender?.phone != null) Text(s.sender!.phone, style: GoogleFonts.cairo(fontSize: 11, color: Colors.grey)),
                             ],
                           ),
@@ -175,8 +216,8 @@ class _ShipmentLookupViewState extends State<ShipmentLookupView> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
-                              Text('المستلم', style: GoogleFonts.cairo(fontSize: 11, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext)),
-                              Text(s.receiver?.name ?? 'غير محدد', style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold)),
+                              Text(AppStrings.t('المستلم', 'Receiver'), style: GoogleFonts.cairo(fontSize: 11, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext)),
+                              Text(s.receiver?.name ?? AppStrings.t('غير محدد', 'Unspecified'), style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold)),
                               if (s.receiver?.phone != null) Text(s.receiver!.phone, style: GoogleFonts.cairo(fontSize: 11, color: Colors.grey)),
                             ],
                           ),
@@ -185,30 +226,85 @@ class _ShipmentLookupViewState extends State<ShipmentLookupView> {
                     ),
                     const Divider(height: 20),
 
+                    // Delivery method, shelf, courier, or 3PL details
+                    if (s.deliveryMethodLabel != null ||
+                        s.shelf != null ||
+                        s.couriers?.deliveryCourier != null ||
+                        s.thirdPartyPartner != null ||
+                        (s.thirdPartyTrackingNumber?.isNotEmpty ?? false)) ...[
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          if (s.deliveryMethodLabel != null && s.deliveryMethodLabel!.isNotEmpty)
+                            Chip(
+                              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              avatar: const Icon(Icons.local_shipping_outlined, size: 14),
+                              label: Text(s.deliveryMethodLabel!, style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.w700)),
+                            ),
+                          if (s.shelf != null && s.shelf!.name.isNotEmpty)
+                            Chip(
+                              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              avatar: const Icon(Icons.shelves, size: 14),
+                              label: Text('${AppStrings.t('الرف:', 'Shelf:')} ${s.shelf!.name}', style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.w700)),
+                            ),
+                          if (s.couriers?.deliveryCourier != null)
+                            Chip(
+                              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              avatar: const Icon(Icons.delivery_dining_outlined, size: 14),
+                              label: Text(s.couriers!.deliveryCourier!.name, style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.w700)),
+                            ),
+                          if (s.thirdPartyPartner != null)
+                            Chip(
+                              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              avatar: const Icon(Icons.business_outlined, size: 14),
+                              label: Text(
+                                s.thirdPartyTrackingNumber != null && s.thirdPartyTrackingNumber!.isNotEmpty
+                                    ? '${s.thirdPartyPartner!.name} • ${s.thirdPartyTrackingNumber}'
+                                    : s.thirdPartyPartner!.name,
+                                style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const Divider(height: 20),
+                    ],
+
                     // Package & Financials
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('مواصفات الطرد', style: GoogleFonts.cairo(fontSize: 11, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext)),
-                            Text('${s.weight} كجم | ${s.piecesCount} قطع', style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
-                          ],
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(AppStrings.t('مواصفات الطرد', 'Package Specs'), style: GoogleFonts.cairo(fontSize: 11, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext)),
+                              Text('${s.weight} ${AppStrings.t('كجم', 'kg')} | ${s.piecesCount} ${AppStrings.t('قطع', 'pcs')}', style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
+                            ],
+                          ),
                         ),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text('المبلغ عند الاستلام (COD)', style: GoogleFonts.cairo(fontSize: 11, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext)),
-                            Text(
-                              '${(s.financials?.codAmount ?? 0.0).toStringAsFixed(2)} ${AppStrings.sar}',
-                              style: GoogleFonts.cairo(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: (s.financials?.codAmount ?? 0) > 0 ? AppColors.primary : AppColors.success,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(AppStrings.t('المبلغ عند الاستلام (COD)', 'COD Amount'), style: GoogleFonts.cairo(fontSize: 11, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext)),
+                              Text(
+                                (s.financials?.codAmount ?? 0) > 0
+                                    ? '${(s.financials?.codAmount ?? 0.0).toStringAsFixed(2)} ${s.financials?.currency ?? AppStrings.sar}'
+                                    : AppStrings.t('مدفوعة بالكامل — لا يوجد تحصيل', 'Fully Paid — No Collection'),
+                                style: GoogleFonts.cairo(
+                                  fontSize: (s.financials?.codAmount ?? 0) > 0 ? 14 : 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: (s.financials?.codAmount ?? 0) > 0 ? AppColors.primary : AppColors.success,
+                                ),
                               ),
-                            ),
-                          ],
+                              if ((s.financials?.codFee ?? 0) > 0)
+                                Text(
+                                  '${AppStrings.t('تشمل رسوم COD:', 'Incl. COD fee:')} ${s.financials!.codFee.toStringAsFixed(2)}',
+                                  style: GoogleFonts.cairo(fontSize: 10, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext),
+                                ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -216,12 +312,24 @@ class _ShipmentLookupViewState extends State<ShipmentLookupView> {
                 ),
               ),
 
+              if (context.watch<AuthViewModel>().user?.canPrepareDeliveryForShipment(s) == true) ...[
+                const SizedBox(height: 12),
+                AppButton(
+                  text: AppStrings.t('تجهيز للتسليم (نقطة استلام / مندوب / ناقل)', 'Prepare Delivery (Pickup / Courier / 3PL)'),
+                  icon: Icons.local_shipping_outlined,
+                  onPressed: () => PrepareDeliverySheet.open(
+                    context,
+                    shipment: s,
+                    onSuccess: _onSearch,
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
 
               // Tracking Timeline Events
               if (vm.trackingEvents.isNotEmpty) ...[
                 Text(
-                  'سجل حركة ومسار الشحنة',
+                  AppStrings.t('سجل حركة ومسار الشحنة', 'Shipment Tracking History'),
                   style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 10),
@@ -256,7 +364,7 @@ class _ShipmentLookupViewState extends State<ShipmentLookupView> {
                                 ),
                                 if (ev.branchName != null && ev.branchName!.isNotEmpty)
                                   Text(
-                                    'الفرع: ${ev.branchName}',
+                                    '${AppStrings.t('الفرع:', 'Branch:')} ${ev.branchName}',
                                     style: GoogleFonts.cairo(fontSize: 11, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext),
                                   ),
                                 if (ev.notes != null && ev.notes!.isNotEmpty)

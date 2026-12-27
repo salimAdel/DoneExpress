@@ -8,7 +8,9 @@ import '../../../../data/models/trip_model.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/app_button.dart';
+import '../../../shared/widgets/branch_search_picker.dart';
 import '../../../shared/widgets/status_badge.dart';
+import '../../../shared/widgets/inline_error_banner.dart';
 import '../../auth/cubits/auth_cubit.dart';
 import '../view_models/trips_view_model.dart';
 
@@ -39,7 +41,8 @@ class _TripsListViewState extends State<TripsListView> {
 
     if (!context.mounted) return;
 
-    final userBranchId = authVm.user?.partner?.branchId;
+    final userBranchId = authVm.user?.activeBranch?.id ?? authVm.user?.partner?.branchId;
+    final canSelectOrigin = authVm.user != null && (authVm.user!.isHq || authVm.user!.permissions.canViewAllBranches);
     int? selectedOriginBranchId = userBranchId;
     int? selectedDestBranchId;
 
@@ -69,6 +72,7 @@ class _TripsListViewState extends State<TripsListView> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
+        String? modalError;
         return StatefulBuilder(
           builder: (dialogCtx, setModalState) {
             final branches = vm.branches;
@@ -115,7 +119,7 @@ class _TripsListViewState extends State<TripsListView> {
                                 ),
                               ),
                               Text(
-                                'تحديد خط سير الرحلة والتجميع بين الفروع',
+                                AppStrings.t('تحديد خط سير الرحلة والتجميع بين الفروع', 'Set trip route and inter-branch consolidation'),
                                 style: GoogleFonts.cairo(
                                   fontSize: 11,
                                   color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
@@ -135,15 +139,16 @@ class _TripsListViewState extends State<TripsListView> {
                           children: [
                             const CircularProgressIndicator(),
                             const SizedBox(height: 10),
-                            Text('جاري تحميل قائمة الفروع...', style: GoogleFonts.cairo(fontSize: 12)),
+                            Text(AppStrings.t('جاري تحميل قائمة الفروع...', 'Loading branches...'), style: GoogleFonts.cairo(fontSize: 12)),
                             const SizedBox(height: 6),
                             TextButton.icon(
                               onPressed: () async {
                                 await vm.loadBranches();
+                                if (!ctx.mounted) return;
                                 setModalState(() {});
                               },
                               icon: const Icon(Icons.refresh),
-                              label: Text('تحديث الفروع', style: GoogleFonts.cairo(fontSize: 12)),
+                              label: Text(AppStrings.t('تحديث الفروع', 'Refresh Branches'), style: GoogleFonts.cairo(fontSize: 12)),
                             ),
                           ],
                         ),
@@ -151,82 +156,56 @@ class _TripsListViewState extends State<TripsListView> {
                     ] else ...[
                       // Origin Branch
                       Text(
-                        'فرع الانطلاق (المصدر)',
+                        AppStrings.t('فرع الانطلاق (المصدر)', 'Origin Branch'),
                         style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        decoration: BoxDecoration(
-                          color: isDark ? AppColors.darkBackground : const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: isDark ? AppColors.darkBorder : AppColors.lightBorder),
-                        ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<int>(
-                            value: branches.any((b) => b.id == selectedOriginBranchId)
-                                ? selectedOriginBranchId
-                                : null,
-                            isExpanded: true,
-                            hint: Text('اختر فرع الانطلاق', style: GoogleFonts.cairo(fontSize: 12)),
-                            items: branches.map((b) {
-                              return DropdownMenuItem<int>(
-                                value: b.id,
-                                child: Text(b.name, style: GoogleFonts.cairo(fontSize: 13)),
-                              );
-                            }).toList(),
-                            onChanged: (val) {
-                              setModalState(() {
-                                selectedOriginBranchId = val;
-                              });
-                            },
+                      if (canSelectOrigin)
+                        BranchSearchField(
+                          label: AppStrings.t('فرع الانطلاق *', 'Origin Branch *'),
+                          branches: branches,
+                          selectedBranchId: selectedOriginBranchId,
+                          hint: AppStrings.t('اختر فرع الانطلاق', 'Select Origin Branch'),
+                          onSelected: (b) => setModalState(() => selectedOriginBranchId = b?.id),
+                        )
+                      else
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                          decoration: BoxDecoration(
+                            color: isDark ? AppColors.darkBackground : const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: isDark ? AppColors.darkBorder : AppColors.lightBorder),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.lock_outline, size: 18, color: Colors.grey),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  branches.where((b) => b.id == selectedOriginBranchId).firstOrNull?.name ??
+                                      AppStrings.t('الفرع الحالي', 'Current Branch'),
+                                  style: GoogleFonts.cairo(fontSize: 13),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
                       const SizedBox(height: 14),
 
                       // Destination Branch
-                      Text(
-                        'فرع الوصول (الوجهة)',
-                        style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        decoration: BoxDecoration(
-                          color: isDark ? AppColors.darkBackground : const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: isDark ? AppColors.darkBorder : AppColors.lightBorder),
-                        ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<int>(
-                            value: branches.any((b) => b.id == selectedDestBranchId)
-                                ? selectedDestBranchId
-                                : (branches.length > 1
-                                    ? branches.firstWhere((b) => b.id != selectedOriginBranchId, orElse: () => branches.last).id
-                                    : branches.first.id),
-                            isExpanded: true,
-                            hint: Text('اختر فرع الوجهة', style: GoogleFonts.cairo(fontSize: 12)),
-                            items: branches.map((b) {
-                              return DropdownMenuItem<int>(
-                                value: b.id,
-                                child: Text(b.name, style: GoogleFonts.cairo(fontSize: 13)),
-                              );
-                            }).toList(),
-                            onChanged: (val) {
-                              setModalState(() {
-                                selectedDestBranchId = val;
-                              });
-                            },
-                          ),
-                        ),
+                      BranchSearchField(
+                        label: AppStrings.t('فرع الوصول (الوجهة) *', 'Destination Branch *'),
+                        branches: branches,
+                        selectedBranchId: selectedDestBranchId,
+                        hint: AppStrings.t('اختر فرع الوجهة', 'Select Destination Branch'),
+                        onSelected: (b) => setModalState(() => selectedDestBranchId = b?.id),
                       ),
                       const SizedBox(height: 14),
                     ],
 
                     // Expected Arrival Date & Time
                     Text(
-                      'موعد الوصول المتوقع (اختياري)',
+                      AppStrings.t('موعد الوصول المتوقع (اختياري)', 'Expected Arrival (Optional)'),
                       style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 6),
@@ -243,6 +222,7 @@ class _TripsListViewState extends State<TripsListView> {
                             context: dialogCtx,
                             initialTime: const TimeOfDay(hour: 18, minute: 0),
                           );
+                          if (!dialogCtx.mounted) return;
                           setModalState(() {
                             selectedArrivalDate = date;
                             selectedArrivalTime = time;
@@ -262,7 +242,7 @@ class _TripsListViewState extends State<TripsListView> {
                             const SizedBox(width: 8),
                             Text(
                               selectedArrivalDate == null
-                                  ? 'تحديد تاريخ ووقت الوصول المتوقع'
+                                  ? AppStrings.t('تحديد تاريخ ووقت الوصول المتوقع', 'Select expected arrival date & time')
                                   : '${selectedArrivalDate!.year}-${selectedArrivalDate!.month.toString().padLeft(2, '0')}-${selectedArrivalDate!.day.toString().padLeft(2, '0')} ${selectedArrivalTime?.format(dialogCtx) ?? ''}',
                               style: GoogleFonts.cairo(
                                 fontSize: 13,
@@ -277,30 +257,40 @@ class _TripsListViewState extends State<TripsListView> {
 
                     // Notes
                     AppTextField(
-                      label: 'ملاحظات الرحلة (بيانات السائق، السيارة، تفاصيل المسار)',
+                      label: AppStrings.t('ملاحظات الرحلة (بيانات السائق، السيارة، تفاصيل المسار)', 'Trip Notes (Driver, Vehicle, Route details)'),
                       controller: notesController,
                       maxLines: 2,
                       prefixIcon: Icons.edit_note_outlined,
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 14),
+
+                    if (modalError != null) ...[
+                      InlineErrorBanner(
+                        message: modalError!,
+                        onDismiss: () => setModalState(() => modalError = null),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
 
                     // Submit Button
                     AppButton(
-                      text: 'إنشاء الرحلة والبدء بالتجميع',
+                      text: AppStrings.t('إنشاء الرحلة والبدء بالتجميع', 'Create Trip & Start Consolidation'),
                       icon: Icons.add_circle_outline,
                       onPressed: () async {
                         if (selectedDestBranchId == null) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('الرجاء اختيار فرع الوجهة', style: GoogleFonts.cairo()), backgroundColor: AppColors.error),
-                          );
+                          setModalState(() {
+                            modalError = AppStrings.t('الرجاء اختيار فرع الوجهة', 'Please select destination branch');
+                          });
                           return;
                         }
                         if (selectedOriginBranchId != null && selectedOriginBranchId == selectedDestBranchId) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('لا يمكن أن يكون فرع الانطلاق وفرع الوجهة متطابقين', style: GoogleFonts.cairo()), backgroundColor: AppColors.error),
-                          );
+                          setModalState(() {
+                            modalError = AppStrings.t('لا يمكن أن يكون فرع الانطلاق وفرع الوجهة متطابقين', 'Origin and destination branches cannot be the same');
+                          });
                           return;
                         }
+
+                        setModalState(() => modalError = null);
 
                         String? expectedStr;
                         if (selectedArrivalDate != null) {
@@ -323,18 +313,17 @@ class _TripsListViewState extends State<TripsListView> {
                           expectedArrivalDatetime: expectedStr,
                           notes: notesController.text.trim(),
                         );
-                        if (context.mounted) {
-                          Navigator.pop(ctx);
-                          if (trip != null) {
-                            context.push('/ops/trips/${trip.id}');
-                          } else {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(vm.errorMessage ?? 'فشل إنشاء الرحلة', style: GoogleFonts.cairo()),
-                                backgroundColor: AppColors.error,
-                              ),
-                            );
+                        if (trip != null) {
+                          if (ctx.mounted) {
+                            Navigator.pop(ctx);
                           }
+                          if (context.mounted) {
+                            context.push('/ops/trips/${trip.id}');
+                          }
+                        } else if (dialogCtx.mounted) {
+                          setModalState(() {
+                            modalError = vm.errorMessage ?? AppStrings.t('فشل إنشاء الرحلة', 'Failed to create trip');
+                          });
                         }
                       },
                     ),
@@ -345,23 +334,21 @@ class _TripsListViewState extends State<TripsListView> {
           },
         );
       },
-    ).whenComplete(() {
-      notesController.dispose();
-    });
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final vm = context.watch<TripsViewModel>();
-    final canCreateTrip = context.watch<AuthViewModel>().user?.permissions.canCreateTrip ?? true;
+    final canCreateTrip = context.watch<AuthViewModel>().user?.permissions.canCreateTrip == true;
 
     return Scaffold(
       floatingActionButton: canCreateTrip
           ? FloatingActionButton.extended(
               backgroundColor: AppColors.primary,
               icon: const Icon(Icons.add, color: Colors.white),
-              label: Text('رحلة جديدة', style: GoogleFonts.cairo(color: Colors.white, fontWeight: FontWeight.bold)),
+              label: Text(AppStrings.newTrip, style: GoogleFonts.cairo(color: Colors.white, fontWeight: FontWeight.bold)),
               onPressed: () => _showCreateTripDialog(context),
             )
           : null,
@@ -377,15 +364,15 @@ class _TripsListViewState extends State<TripsListView> {
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    _buildFilterChip('كافة الرحلات', vm.filterState == null, () => vm.setFilterState(null)),
+                    _buildFilterChip(AppStrings.t('كافة الرحلات', 'All Trips'), vm.filterState == null, () => vm.setFilterState(null)),
                     const SizedBox(width: 8),
-                    _buildFilterChip('قيد التحميل 📦', vm.filterState == 'draft', () => vm.setFilterState('draft')),
+                    _buildFilterChip(AppStrings.t('قيد التحميل 📦', 'Loading 📦'), vm.filterState == 'draft', () => vm.setFilterState('draft')),
                     const SizedBox(width: 8),
-                    _buildFilterChip('في الطريق 🚚', vm.filterState == 'in_transit', () => vm.setFilterState('in_transit')),
+                    _buildFilterChip(AppStrings.t('في الطريق 🚚', 'In Transit 🚚'), vm.filterState == 'in_transit', () => vm.setFilterState('in_transit')),
                     const SizedBox(width: 8),
-                    _buildFilterChip('وصلت / للتفكيك 🏁', vm.filterState == 'arrived', () => vm.setFilterState('arrived')),
+                    _buildFilterChip(AppStrings.t('وصلت / للتفكيك 🏁', 'Arrived / Deconsolidate 🏁'), vm.filterState == 'arrived', () => vm.setFilterState('arrived')),
                     const SizedBox(width: 8),
-                    _buildFilterChip('مغلقة ✔️', vm.filterState == 'closed', () => vm.setFilterState('closed')),
+                    _buildFilterChip(AppStrings.t('مغلقة ✔️', 'Closed ✔️'), vm.filterState == 'closed', () => vm.setFilterState('closed')),
                   ],
                 ),
               ),
@@ -396,34 +383,50 @@ class _TripsListViewState extends State<TripsListView> {
               child: vm.isLoading
                   ? const Center(child: CircularProgressIndicator())
                   : vm.errorMessage != null
-                      ? Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(vm.errorMessage!, style: GoogleFonts.cairo(color: AppColors.error)),
-                              const SizedBox(height: 12),
-                              ElevatedButton(
-                                onPressed: () => vm.loadTrips(),
-                                child: Text(AppStrings.retry, style: GoogleFonts.cairo()),
+                      ? LayoutBuilder(
+                          builder: (context, constraints) => SingleChildScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                              child: Center(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(vm.errorMessage!, style: GoogleFonts.cairo(color: AppColors.error)),
+                                    const SizedBox(height: 12),
+                                    ElevatedButton(
+                                      onPressed: () => vm.loadTrips(),
+                                      child: Text(AppStrings.retry, style: GoogleFonts.cairo()),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ],
+                            ),
                           ),
                         )
                       : vm.trips.isEmpty
-                          ? Center(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(Icons.local_shipping_outlined, size: 48, color: Colors.grey.shade400),
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    'لا توجد رحلات نقل مسجلة',
-                                    style: GoogleFonts.cairo(
-                                      fontSize: 14,
-                                      color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
+                          ? LayoutBuilder(
+                              builder: (context, constraints) => SingleChildScrollView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                                  child: Center(
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(Icons.local_shipping_outlined, size: 48, color: Colors.grey.shade400),
+                                        const SizedBox(height: 12),
+                                        Text(
+                                          AppStrings.t('لا توجد رحلات نقل مسجلة', 'No transport trips recorded'),
+                                          style: GoogleFonts.cairo(
+                                            fontSize: 14,
+                                            color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                ],
+                                ),
                               ),
                             )
                           : ListView.separated(
@@ -479,15 +482,23 @@ class _TripsListViewState extends State<TripsListView> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                trip.name,
-                style: GoogleFonts.cairo(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.primary,
+              Expanded(
+                child: Text(
+                  trip.name,
+                  style: GoogleFonts.cairo(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primary,
+                  ),
                 ),
               ),
-              StatusBadge(status: trip.state, label: trip.stateLabel),
+              const SizedBox(width: 8),
+              StatusBadge(
+                status: trip.state,
+                label: trip.localizedStateLabel(
+                  Localizations.localeOf(context).languageCode == 'ar',
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 10),
@@ -495,18 +506,24 @@ class _TripsListViewState extends State<TripsListView> {
             children: [
               Icon(Icons.trip_origin, size: 14, color: Colors.blue.shade700),
               const SizedBox(width: 4),
-              Text(
-                trip.originBranchName,
-                style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+              Flexible(
+                child: Text(
+                  trip.originBranchName,
+                  style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
               const SizedBox(width: 8),
               Icon(Icons.arrow_forward, size: 14, color: Colors.grey.shade400),
               const SizedBox(width: 8),
               Icon(Icons.location_on, size: 14, color: Colors.green.shade700),
               const SizedBox(width: 4),
-              Text(
-                trip.destinationBranchName,
-                style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+              Flexible(
+                child: Text(
+                  trip.destinationBranchName,
+                  style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
           ),
@@ -514,12 +531,13 @@ class _TripsListViewState extends State<TripsListView> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
+              Flexible(
+                child: Row(
+                  children: [
                   Icon(Icons.inventory_2_outlined, size: 14, color: Colors.grey.shade400),
                   const SizedBox(width: 4),
                   Text(
-                    'الشحنات: ${trip.shipmentCount}',
+                    '${AppStrings.t('الشحنات:', 'Shipments:')} ${trip.shipmentCount}',
                     style: GoogleFonts.cairo(
                       fontSize: 12,
                       color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
@@ -528,7 +546,7 @@ class _TripsListViewState extends State<TripsListView> {
                   if (trip.isArrived || trip.isClosed) ...[
                     const SizedBox(width: 12),
                     Text(
-                      'المستلمة: ${trip.receivedCount}',
+                      '${AppStrings.t('المستلمة:', 'Received:')} ${trip.receivedCount}',
                       style: GoogleFonts.cairo(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
@@ -537,6 +555,7 @@ class _TripsListViewState extends State<TripsListView> {
                     ),
                   ],
                 ],
+              ),
               ),
               Icon(Icons.chevron_left, size: 18, color: Colors.grey.shade400),
             ],

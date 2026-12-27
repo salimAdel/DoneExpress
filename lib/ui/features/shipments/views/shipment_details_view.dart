@@ -12,14 +12,22 @@ import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/status_badge.dart';
+import '../../../shared/widgets/return_badge.dart';
 import '../../../shared/widgets/authenticated_image.dart';
+import '../../../shared/widgets/inline_error_banner.dart';
 import '../../auth/cubits/auth_cubit.dart';
 import '../view_models/shipments_view_model.dart';
 import '../../../../data/models/shipment_model.dart';
 import '../../../../data/models/tracking_model.dart';
 import '../../../../data/models/package_type_model.dart';
 import '../../../../data/repositories/operations_repository.dart';
+import '../../../../data/repositories/shipping_repository.dart';
 import '../../operations/cubits/receiving_cubit.dart';
+import '../../operations/widgets/prepare_delivery_sheet.dart';
+import '../../operations/widgets/final_delivery_sheet.dart';
+import '../../operations/widgets/failed_delivery_sheet.dart';
+import '../../operations/widgets/resubmit_receipt_sheet.dart';
+import '../widgets/edit_shipment_sheet.dart';
 
 class ShipmentDetailsView extends StatefulWidget {
   final String trackingOrName;
@@ -30,34 +38,105 @@ class ShipmentDetailsView extends StatefulWidget {
 }
 
 class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
+  ShipmentModel? _shipment;
+  TrackingTimelineModel? _timeline;
+  bool _isLoading = true;
+  String? _errorMessage;
+  int _loadSeq = 0;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<ShipmentsViewModel>().loadShipmentDetails(widget.trackingOrName);
+      if (!mounted) return;
+      _loadDetails();
     });
   }
 
+  @override
+  void didUpdateWidget(covariant ShipmentDetailsView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.trackingOrName != widget.trackingOrName) {
+      setState(() {
+        _shipment = null;
+        _timeline = null;
+        _errorMessage = null;
+        _isLoading = true;
+      });
+      _loadDetails();
+    }
+  }
+
+  Future<void> _loadDetails() async {
+    final seq = ++_loadSeq;
+    final isEmployee = context.read<AuthViewModel>().user?.isEmployee == true;
+    final repo = context.read<ShippingRepository>();
+    if (mounted) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+    }
+    try {
+      if (isEmployee) {
+        final res = await repo.getOpsShipmentWithTimeline(widget.trackingOrName);
+        if (!mounted || seq != _loadSeq) return;
+        setState(() {
+          _shipment = res.shipment;
+          _timeline = res.timeline;
+          _isLoading = false;
+          _errorMessage = null;
+        });
+        return;
+      }
+
+      final item = await repo.getShipment(widget.trackingOrName, isEmployee: false);
+      if (!mounted || seq != _loadSeq) return;
+      TrackingTimelineModel? timeline;
+      try {
+        final tNum = item.trackingNumber.isNotEmpty ? item.trackingNumber : widget.trackingOrName;
+        timeline = await repo.trackShipment(tNum, isEmployee: false);
+      } catch (_) {}
+      if (!mounted || seq != _loadSeq) return;
+      setState(() {
+        _shipment = item;
+        _timeline = timeline;
+        _isLoading = false;
+        _errorMessage = null;
+      });
+    } catch (e) {
+      if (!mounted || seq != _loadSeq) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = e.toString();
+      });
+    }
+  }
+
   void _confirmCancel(ShipmentModel shipment) {
+    if (context.read<AuthViewModel>().user?.isEmployee == true) return;
     final reasonController = TextEditingController();
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('إلغاء الشحنة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+        title: Text(AppStrings.t('إلغاء الشحنة', 'Cancel Shipment'), style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'هل أنت متأكد من رغبتك في إلغاء هذه الشحنة؟ لا يمكن التراجع عن هذا الإجراء.',
+                AppStrings.t(
+                  'هل أنت متأكد من رغبتك في إلغاء هذه الشحنة؟ لا يمكن التراجع عن هذا الإجراء.',
+                  'Are you sure you want to cancel this shipment? This action cannot be undone.',
+                ),
                 style: GoogleFonts.cairo(fontSize: 13),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: reasonController,
                 decoration: InputDecoration(
-                  hintText: 'سبب الإلغاء (اختياري)',
+                  hintText: AppStrings.t('سبب الإلغاء (اختياري)', 'Cancellation reason (optional)'),
                   hintStyle: GoogleFonts.cairo(fontSize: 12),
                 ),
               ),
@@ -67,7 +146,7 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text('رجوع', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+            child: Text(AppStrings.t('رجوع', 'Back'), style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
@@ -77,25 +156,30 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                     shipment.name,
                     reasonController.text.trim().isNotEmpty
                         ? reasonController.text.trim()
-                        : 'طلب العميل إلغاء الشحنة',
+                        : AppStrings.t('طلب العميل إلغاء الشحنة', 'Customer requested cancellation'),
                   );
               if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
-                      success ? 'تم إلغاء الشحنة بنجاح' : 'تعذر إلغاء الشحنة',
+                      success
+                          ? AppStrings.t('تم إلغاء الشحنة بنجاح', 'Shipment cancelled successfully')
+                          : AppStrings.t('تعذر إلغاء الشحنة', 'Failed to cancel shipment'),
                       style: GoogleFonts.cairo(),
                     ),
                     backgroundColor: success ? AppColors.success : AppColors.error,
                   ),
                 );
+                if (success) {
+                  _loadDetails();
+                }
               }
             },
-            child: Text('تأكيد الإلغاء', style: GoogleFonts.cairo(fontWeight: FontWeight.bold, color: Colors.white)),
+            child: Text(AppStrings.t('تأكيد الإلغاء', 'Confirm Cancellation'), style: GoogleFonts.cairo(fontWeight: FontWeight.bold, color: Colors.white)),
           ),
         ],
       ),
-    ).whenComplete(() => reasonController.dispose());
+    );
   }
 
   void _copyToClipboard(String text, String message) {
@@ -109,41 +193,72 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
     );
   }
 
+  void _handleShipmentUpdated(ShipmentModel updated) {
+    if (!mounted) return;
+    setState(() => _shipment = updated);
+    context.read<ShipmentsViewModel>().loadShipments(isEmployee: false);
+    _loadDetails();
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final vm = context.watch<ShipmentsViewModel>();
-    final shipment = vm.currentShipment;
-    final timeline = vm.currentTimeline;
+    final isEmployee = context.watch<AuthViewModel>().user?.isEmployee == true;
+    final shipment = _shipment;
+    final timeline = _timeline;
+    final canCustomerEdit = !isEmployee && shipment != null && shipment.canEdit;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('تفاصيل الشحنة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+    return PopScope(
+      canPop: context.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        final home = context.read<AuthViewModel>().homeRoute;
+        context.go(home);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: !context.canPop()
+              ? IconButton(
+                  icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+                  onPressed: () => context.go(context.read<AuthViewModel>().homeRoute),
+                )
+              : null,
+          title: Text(AppStrings.t('تفاصيل الشحنة', 'Shipment Details'), style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
         actions: [
+          if (canCustomerEdit)
+            IconButton(
+              icon: const Icon(Icons.edit_outlined),
+              tooltip: AppStrings.t('تعديل الشحنة', 'Edit Shipment'),
+              onPressed: () => EditShipmentSheet.open(
+                context,
+                shipment: shipment,
+                onUpdated: _handleShipmentUpdated,
+              ),
+            ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'تحديث البيانات',
-            onPressed: () => vm.loadShipmentDetails(widget.trackingOrName),
+            tooltip: AppStrings.t('تحديث البيانات', 'Refresh Data'),
+            onPressed: _loadDetails,
           ),
           if (shipment != null)
             IconButton(
               icon: const Icon(Icons.share_outlined),
-              tooltip: 'مشاركة رقم التتبع',
+              tooltip: AppStrings.t('مشاركة رقم التتبع', 'Share Tracking Number'),
               onPressed: () {
-                final summary = 'تفاصيل شحنة دَن إكسبرس:\n'
-                    'رقم البوليصة: ${shipment.trackingNumber}\n'
-                    'الحالة: ${shipment.statusLabel}\n'
-                    'المستلم: ${shipment.receiver?.name ?? "-"}\n'
-                    'الوجهة: ${shipment.branchName ?? "-"}';
-                _copyToClipboard(summary, 'تم نسخ ملخص الشحنة');
+                final summary = '${AppStrings.t('تفاصيل شحنة دَن إكسبرس:', 'DoneExpress Shipment Details:')}\n'
+                    '${AppStrings.t('رقم البوليصة:', 'Waybill:')} ${shipment.trackingNumber}\n'
+                    '${AppStrings.t('الحالة:', 'Status:')} ${shipment.statusLabel}\n'
+                    '${AppStrings.t('المستلم:', 'Recipient:')} ${shipment.receiver?.name ?? "-"}\n'
+                    '${AppStrings.t('الوجهة:', 'Destination:')} ${shipment.branchName ?? "-"}';
+                _copyToClipboard(summary, AppStrings.t('تم نسخ ملخص الشحنة', 'Shipment summary copied'));
               },
             ),
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: () => vm.loadShipmentDetails(widget.trackingOrName),
+        onRefresh: _loadDetails,
         color: AppColors.primary,
-        child: vm.isLoadingDetails && shipment == null
+        child: _isLoading && shipment == null
             ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
             : shipment == null
                 ? Center(
@@ -157,7 +272,7 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                               size: 64, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext),
                           const SizedBox(height: 16),
                           Text(
-                            vm.errorMessage ?? 'لم يتم العثور على بيانات الشحنة',
+                            _errorMessage ?? 'لم يتم العثور على بيانات الشحنة',
                             textAlign: TextAlign.center,
                             style: GoogleFonts.cairo(
                               fontSize: 14,
@@ -168,7 +283,7 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                           const SizedBox(height: 16),
                           AppButton(
                             text: 'إعادة المحاولة',
-                            onPressed: () => vm.loadShipmentDetails(widget.trackingOrName),
+                            onPressed: _loadDetails,
                           ),
                         ],
                       ),
@@ -183,6 +298,21 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                         // 1. Hero Header Card (Waybill, Status, Order Ref)
                         _buildHeroHeader(shipment, isDark),
                         const SizedBox(height: 14),
+
+                        if (canCustomerEdit && shipment.isImport && !shipment.hasMerchantTracking) ...[
+                          _buildMissingTrackingBanner(shipment, isDark),
+                          const SizedBox(height: 14),
+                        ],
+
+                        if (shipment.isReturn) ...[
+                          _buildReturnDetailsCard(shipment, isDark),
+                          const SizedBox(height: 14),
+                        ],
+
+                        if (shipment.consolidatedShipmentId != null) ...[
+                          _buildParentConsolidatedBanner(shipment, isDark),
+                          const SizedBox(height: 14),
+                        ],
 
                         if (shipment.childShipments.isNotEmpty) ...[
                           _buildChildShipmentsCard(shipment, isDark),
@@ -215,6 +345,14 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                           const SizedBox(height: 14),
                         ],
 
+                        // Proof of Final Delivery & Collection Card (if delivered / has delivery photo / has collection)
+                        if (shipment.status == 'delivered' ||
+                            shipment.hasDeliveryPhoto ||
+                            shipment.deliveryCollection != null) ...[
+                          _buildDeliveryProofCard(shipment, isDark),
+                          const SizedBox(height: 14),
+                        ],
+
                         // 6. Financial Breakdown Card
                         _buildFinancialsCard(shipment, isDark),
                         const SizedBox(height: 14),
@@ -238,6 +376,205 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                     ),
                   ),
       ),
+      ),
+    );
+  }
+
+  Widget _buildMissingTrackingBanner(ShipmentModel shipment, bool isDark) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.amber.withValues(alpha: 0.14)
+            : const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.amber.shade600.withValues(alpha: 0.55)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.qr_code_2_rounded, color: Colors.amber.shade800, size: 22),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  AppStrings.t(
+                    'بانتظار إضافة رقم التتبع',
+                    'Waiting for Tracking Number',
+                  ),
+                  style: GoogleFonts.cairo(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: isDark ? Colors.amber.shade200 : Colors.amber.shade900,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            AppStrings.t(
+              'أضف رقم التتبع الصادر من المتجر أو شركة الشحن لتسريع استلام ومعالجة شحنتك قبل وصولها للفرع.',
+              'Add the tracking number from your merchant/carrier to speed up receiving before it arrives.',
+            ),
+            style: GoogleFonts.cairo(
+              fontSize: 11,
+              color: isDark ? Colors.amber.shade100 : Colors.amber.shade900,
+            ),
+          ),
+          const SizedBox(height: 10),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.amber.shade800,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+            ),
+            icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+            label: Text(
+              AppStrings.t('إضافة رقم التتبع الآن', 'Add Tracking Number Now'),
+              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.w800),
+            ),
+            onPressed: () => QuickTrackingSheet.open(
+              context,
+              shipment: shipment,
+              onUpdated: _handleShipmentUpdated,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReturnDetailsCard(ShipmentModel shipment, bool isDark) {
+    final originalRef = shipment.originalShipmentName;
+    final pickupLabel = shipment.returnPickupMethod == 'courier_pickup'
+        ? AppStrings.t('استلام عبر مندوب', 'Courier Pickup')
+        : shipment.returnPickupMethod == 'drop_off'
+            ? AppStrings.t('تسليم في الفرع', 'Branch Drop-Off')
+            : null;
+    final typeLabel = shipment.returnType == 'rto_failed_delivery'
+        ? AppStrings.t('مرتجع تعذر التسليم (RTO)', 'Failed Delivery Return (RTO)')
+        : AppStrings.t('مرتجع من العميل', 'Customer Return');
+
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const ReturnBadge(),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  typeLabel,
+                  style: GoogleFonts.cairo(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: isDark ? Colors.orange.shade200 : Colors.deepOrange.shade900,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const Divider(height: 18),
+          if (shipment.returnReason != null && shipment.returnReason!.isNotEmpty)
+            _buildDetailRow(
+              AppStrings.t('سبب الإرجاع:', 'Return Reason:'),
+              shipment.returnReasonLabel,
+              isDark,
+            ),
+          if (pickupLabel != null)
+            _buildDetailRow(
+              AppStrings.t('طريقة استلام المرتجع:', 'Return Pickup Method:'),
+              pickupLabel,
+              isDark,
+            ),
+          if (originalRef != null && originalRef.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            InkWell(
+              onTap: () => context.push('/shipment-details/${Uri.encodeComponent(originalRef)}'),
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.link_rounded, size: 16, color: AppColors.primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${AppStrings.t('الشحنة الأصلية:', 'Original Shipment:')} $originalRef',
+                        style: GoogleFonts.cairo(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                    const Icon(Icons.arrow_forward_ios_rounded, size: 13, color: AppColors.primary),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildParentConsolidatedBanner(ShipmentModel shipment, bool isDark) {
+    final parentRef = shipment.consolidatedShipmentTracking ??
+        shipment.consolidatedShipmentName ??
+        '#${shipment.consolidatedShipmentId}';
+    return AppCard(
+      padding: const EdgeInsets.all(14),
+      onTap: (shipment.consolidatedShipmentTracking != null ||
+              shipment.consolidatedShipmentName != null)
+          ? () => context.push('/shipment-details/${Uri.encodeComponent(parentRef)}')
+          : null,
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.accentPurpleBgDark : AppColors.accentPurpleBg,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(Icons.layers_rounded, size: 18, color: AppColors.accentPurple),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  AppStrings.t('مدمجة ضمن الشحنة التجميعية', 'Consolidated into Bundle Shipment'),
+                  style: GoogleFonts.cairo(
+                    fontSize: 11,
+                    color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
+                  ),
+                ),
+                Text(
+                  parentRef,
+                  style: GoogleFonts.cairo(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.accentPurple,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: AppColors.accentPurple),
+        ],
+      ),
     );
   }
 
@@ -249,10 +586,10 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
         children: [
           Row(
             children: [
-              const Icon(Icons.layers_outlined, size: 18, color: AppColors.primary),
+              const Icon(Icons.layers_outlined, size: 18, color: AppColors.accentPurple),
               const SizedBox(width: 8),
               Text(
-                'الشحنات المجمعة (${shipment.childShipments.length})',
+                '${AppStrings.t('الشحنات المجمعة', 'Consolidated Shipments')} (${shipment.childShipments.length})',
                 style: GoogleFonts.cairo(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
@@ -262,26 +599,43 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
           ),
           const Divider(height: 20),
           ...shipment.childShipments.map((child) {
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    child.trackingNumber.isNotEmpty ? child.trackingNumber : child.name,
-                    style: GoogleFonts.cairo(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+            final target = child.trackingNumber.isNotEmpty ? child.trackingNumber : child.name;
+            return InkWell(
+              onTap: target.isNotEmpty
+                  ? () => context.push('/shipment-details/${Uri.encodeComponent(target)}')
+                  : null,
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            target,
+                            style: GoogleFonts.cairo(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                          if (child.orderRef != null && child.orderRef!.isNotEmpty)
+                            Text(
+                              '${AppStrings.t('مرجع الطلب:', 'Order Ref:')} ${child.orderRef} • ${child.piecesCount} ${AppStrings.t('قطعة', 'pcs')}',
+                              style: GoogleFonts.cairo(
+                                fontSize: 11,
+                                color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                  Text(
-                    child.state,
-                    style: GoogleFonts.cairo(
-                      fontSize: 12,
-                      color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
-                    ),
-                  ),
-                ],
+                    const Icon(Icons.arrow_forward_ios_rounded, size: 12, color: Colors.grey),
+                  ],
+                ),
               ),
             );
           }),
@@ -313,6 +667,10 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
+                    if (shipment.isReturn) ...[
+                      const SizedBox(height: 6),
+                      const ReturnBadge(compact: true),
+                    ],
                     if (shipment.isConsolidated) ...[
                       const SizedBox(height: 6),
                       Container(
@@ -456,6 +814,76 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
               ),
             ],
           ),
+          if (shipment.currentBranch != null) ...[
+            const SizedBox(height: 12),
+            _buildDetailRow(AppStrings.t('الفرع الحالي:', 'Current Branch:'), shipment.currentBranch!.name, isDark),
+          ],
+          if (shipment.shelf != null && shipment.shelf!.name.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            _buildDetailRow(
+              AppStrings.t('الرف المسكّن عليه:', 'Assigned Shelf:'),
+              shipment.shelf!.code.isNotEmpty
+                  ? '${shipment.shelf!.name} (${shipment.shelf!.code})'
+                  : shipment.shelf!.name,
+              isDark,
+            ),
+          ],
+          if (shipment.thirdPartyPartner != null ||
+              (shipment.thirdPartyTrackingNumber != null && shipment.thirdPartyTrackingNumber!.isNotEmpty)) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF131A2B) : const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: isDark ? AppColors.darkBorder : AppColors.lightBorder),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.local_shipping_outlined, color: Colors.indigo, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          AppStrings.t('شركة الشحن الخارجية (3PL)', 'Third-Party Carrier (3PL)'),
+                          style: GoogleFonts.cairo(
+                            fontSize: 10,
+                            color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
+                          ),
+                        ),
+                        if (shipment.thirdPartyPartner != null)
+                          Text(
+                            shipment.thirdPartyPartner!.name,
+                            style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
+                          ),
+                        if (shipment.thirdPartyTrackingNumber != null &&
+                            shipment.thirdPartyTrackingNumber!.isNotEmpty)
+                          Text(
+                            '${AppStrings.t('رقم التتبع الخارجي:', 'External Tracking:')} ${shipment.thirdPartyTrackingNumber}',
+                            style: GoogleFonts.cairo(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (shipment.thirdPartyTrackingNumber != null &&
+                      shipment.thirdPartyTrackingNumber!.isNotEmpty)
+                    IconButton(
+                      icon: const Icon(Icons.copy_rounded, size: 16, color: AppColors.primary),
+                      onPressed: () => _copyToClipboard(
+                        shipment.thirdPartyTrackingNumber!,
+                        AppStrings.t('تم نسخ رقم التتبع الخارجي', 'External tracking number copied'),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
           if (shipment.pickupPoint != null || shipment.pickupPointName != null) ...[
             const SizedBox(height: 14),
             Container(
@@ -731,11 +1159,14 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
             children: [
               const Icon(Icons.camera_alt_outlined, color: AppColors.primary, size: 20),
               const SizedBox(width: 8),
-              Text(
-                'إثبات استلام الشحنة (صورة البكج)',
-                style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.bold),
+              Expanded(
+                child: Text(
+                  'إثبات استلام الشحنة (صورة البكج)',
+                  style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.bold),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
@@ -774,11 +1205,168 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
     );
   }
 
+  Widget _buildDeliveryProofCard(ShipmentModel shipment, bool isDark) {
+    final proof = shipment.deliveryProof;
+    final col = shipment.deliveryCollection;
+    final photoUrl = proof?.photoUrl;
+
+    String? collectionStateLabel;
+    Color collectionColor = AppColors.info;
+    if (col != null) {
+      switch (col.state) {
+        case 'in_custody':
+          collectionStateLabel = AppStrings.t('عهدة نقدية مفتوحة على الموظف/المندوب', 'Open Cash Custody');
+          collectionColor = Colors.amber.shade800;
+          break;
+        case 'pending_verification':
+          collectionStateLabel = AppStrings.t('بانتظار تشييك السند البنكي من المالية', 'Pending Bank Receipt Verification');
+          collectionColor = Colors.blue.shade700;
+          break;
+        case 'verified':
+          collectionStateLabel = AppStrings.t('تم تشييك التحويل البنكي وترحيله ✔️', 'Bank Transfer Verified & Posted ✔️');
+          collectionColor = AppColors.success;
+          break;
+        case 'settled':
+          collectionStateLabel = AppStrings.t('تم توريد العهدة النقدية للصندوق ✔️', 'Cash Custody Settled ✔️');
+          collectionColor = AppColors.success;
+          break;
+        default:
+          collectionStateLabel = col.state;
+      }
+    }
+
+    return AppCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.verified_outlined, color: AppColors.success, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  AppStrings.t('إثبات التسليم النهائي والتحصيل', 'Final Delivery Proof & Collection'),
+                  style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.bold),
+                ),
+              ),
+              if (proof?.codeVerified == true)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppColors.success.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    AppStrings.t('تم التحقق بالكود ✔️', 'OTP Verified ✔️'),
+                    style: GoogleFonts.cairo(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.success),
+                  ),
+                ),
+            ],
+          ),
+          const Divider(height: 18),
+          if (proof?.deliveredBy != null && proof!.deliveredBy!.isNotEmpty)
+            _buildDetailRow(AppStrings.t('المُسلِّم:', 'Delivered By:'), proof.deliveredBy!, isDark),
+          if (proof?.deliveredAt != null && proof!.deliveredAt!.isNotEmpty)
+            _buildDetailRow(AppStrings.t('وقت التسليم:', 'Delivered At:'), proof.deliveredAt!, isDark),
+          if (col != null) ...[
+            _buildDetailRow(
+              AppStrings.t('طريقة التحصيل:', 'Collection Method:'),
+              col.method == 'bank_transfer'
+                  ? AppStrings.t('تحويل بنكي', 'Bank Transfer')
+                  : AppStrings.t('نقدي (عهدة)', 'Cash (Custody)'),
+              isDark,
+            ),
+            _buildDetailRow(
+              AppStrings.t('المبلغ المُحصَّل:', 'Collected Amount:'),
+              '${col.amount.toStringAsFixed(2)} ${col.currency}',
+              isDark,
+            ),
+            if (col.goodsCodAmount > 0)
+              _buildDetailRow(
+                AppStrings.t('قيمة البضاعة:', 'Goods Value:'),
+                '${col.goodsCodAmount.toStringAsFixed(2)} ${col.currency}',
+                isDark,
+              ),
+            if (col.receiverFeeAmount > 0)
+              _buildDetailRow(
+                AppStrings.t('رسوم الشحن على المستلم:', 'Receiver Fee:'),
+                '${col.receiverFeeAmount.toStringAsFixed(2)} ${col.currency}',
+                isDark,
+              ),
+            if (col.bankName.isNotEmpty)
+              _buildDetailRow(AppStrings.t('الحساب البنكي:', 'Bank Account:'), col.bankName, isDark),
+            if (col.transferReference.isNotEmpty)
+              _buildDetailRow(AppStrings.t('رقم الحوالة:', 'Transfer Ref:'), col.transferReference, isDark),
+            if (collectionStateLabel != null) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: collectionColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: collectionColor.withValues(alpha: 0.35)),
+                ),
+                child: Text(
+                  collectionStateLabel,
+                  style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.w800, color: collectionColor),
+                ),
+              ),
+            ],
+            if (col.wasBankRejected && col.rejectionReason.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                '${AppStrings.t('ملاحظة رفض السند البنكي:', 'Bank Receipt Rejected:')} ${col.rejectionReason}',
+                style: GoogleFonts.cairo(fontSize: 11, color: AppColors.error, fontWeight: FontWeight.w700),
+              ),
+            ],
+            if (context.read<AuthViewModel>().user?.isEmployee == true && col.canResubmitReceipt) ...[
+              const SizedBox(height: 10),
+              AppButton(
+                text: AppStrings.t('إعادة رفع إيصال بنكي', 'Resubmit Bank Receipt'),
+                color: Colors.blue.shade700,
+                icon: Icons.upload_file_rounded,
+                onPressed: () {
+                  ResubmitReceiptSheet.open(
+                    context,
+                    collectionId: col.id,
+                    trackingNumber: shipment.trackingNumber,
+                    amount: col.amount,
+                    currency: col.currency,
+                    rejectionReason: col.rejectionReason,
+                    initialTransferRef: col.transferReference,
+                    onResubmitted: _loadDetails,
+                  );
+                },
+              ),
+            ],
+          ],
+          if (photoUrl != null && photoUrl.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              height: 200,
+              child: AuthenticatedImageWidget(
+                urlOrBase64: photoUrl,
+                borderRadius: BorderRadius.circular(12),
+                title: AppStrings.t('صورة إثبات التسليم (${shipment.name})', 'Delivery Proof Photo (${shipment.name})'),
+                enableZoomOnTap: true,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   // 6. Financials Card
   Widget _buildFinancialsCard(ShipmentModel shipment, bool isDark) {
     final fin = shipment.financials;
     final currency = fin?.currency ?? AppStrings.sar;
-    final isCod = fin?.paymentMethod == 'cod' || (fin?.codAmount ?? 0) > 0;
+    final codAmount = shipment.isReturn ? 0.0 : (fin?.codAmount ?? 0.0);
+    final codFee = shipment.isReturn ? 0.0 : (fin?.codFee ?? 0.0);
+    final isCod = !shipment.isReturn && (fin?.paymentMethod == 'cod' || codAmount > 0);
+    final hasCodCollection = codAmount > 0;
 
     return AppCard(
       padding: const EdgeInsets.all(18),
@@ -790,32 +1378,56 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
               const Icon(Icons.receipt_long_outlined, color: Colors.teal, size: 20),
               const SizedBox(width: 8),
               Text(
-                'البيانات والتفاصيل المالية',
+                AppStrings.t('البيانات والتفاصيل المالية', 'Financial Details'),
                 style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.bold),
               ),
             ],
           ),
           const Divider(height: 20),
           _buildDetailRow(
-            'طريقة الدفع:',
-            isCod ? 'الدفع عند الاستلام (COD)' : 'مدفوع مسبقاً (Prepaid)',
+            AppStrings.t('طريقة الدفع:', 'Payment Method:'),
+            isCod
+                ? AppStrings.t('الدفع عند الاستلام (COD)', 'Cash on Delivery (COD)')
+                : AppStrings.t('مدفوع مسبقاً (Prepaid)', 'Prepaid'),
             isDark,
           ),
           _buildDetailRow(
-            'دافع تكلفة الشحن:',
-            fin?.shippingCostPayer == 'receiver' ? 'المستلم' : 'المرسل (المتجر)',
+            AppStrings.t('دافع تكلفة الشحن:', 'Shipping Cost Payer:'),
+            fin?.shippingCostPayer == 'receiver'
+                ? AppStrings.t('المستلم', 'Receiver')
+                : AppStrings.t('المرسل (المتجر)', 'Sender (Store)'),
             isDark,
           ),
           if (fin != null && fin.packageValue > 0)
-            _buildDetailRow('قيمة الطرد المعلنة:', '${fin.packageValue.toStringAsFixed(2)} $currency', isDark),
-          _buildDetailRow('أجرة الشحن:', '${fin?.shippingFee.toStringAsFixed(2) ?? 0} $currency', isDark),
+            _buildDetailRow(
+              AppStrings.t('قيمة البضاعة:', 'Goods Value:'),
+              '${fin.packageValue.toStringAsFixed(2)} $currency',
+              isDark,
+            ),
+          _buildDetailRow(
+            AppStrings.t('أجرة الشحن:', 'Shipping Fee:'),
+            '${fin?.shippingFee.toStringAsFixed(2) ?? '0.00'} $currency',
+            isDark,
+          ),
+          if (codFee > 0)
+            _buildDetailRow(
+              AppStrings.t('رسوم خدمة الـ COD:', 'COD Service Fee:'),
+              '${codFee.toStringAsFixed(2)} $currency',
+              isDark,
+            ),
           const Divider(height: 20),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.1),
+              color: hasCodCollection
+                  ? AppColors.primary.withValues(alpha: 0.1)
+                  : (isDark ? const Color(0xFF1E3A2F) : const Color(0xFFF0FDF4)),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+              border: Border.all(
+                color: hasCodCollection
+                    ? AppColors.primary.withValues(alpha: 0.3)
+                    : AppColors.success.withValues(alpha: 0.45),
+              ),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -823,25 +1435,29 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
               children: [
                 Expanded(
                   child: Text(
-                    'المبلغ المطلوب تحصيله (COD):',
+                    hasCodCollection
+                        ? AppStrings.t('المبلغ الإجمالي المطلوب تحصيله (COD):', 'Total COD to Collect:')
+                        : AppStrings.t('حالة التحصيل:', 'Collection Status:'),
                     style: GoogleFonts.cairo(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.primary,
+                      color: hasCodCollection ? AppColors.primary : AppColors.success,
                     ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 const SizedBox(width: 8),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
+                Flexible(
                   child: Text(
-                    '${fin?.codAmount.toStringAsFixed(2) ?? 0} $currency',
+                    hasCodCollection
+                        ? '${codAmount.toStringAsFixed(2)} $currency'
+                        : AppStrings.t('مدفوعة بالكامل — لا يوجد تحصيل', 'Fully Paid — No Collection'),
+                    textAlign: TextAlign.end,
                     style: GoogleFonts.cairo(
-                      fontSize: 15,
+                      fontSize: hasCodCollection ? 15 : 12,
                       fontWeight: FontWeight.w900,
-                      color: AppColors.primary,
+                      color: hasCodCollection ? AppColors.primary : AppColors.success,
                     ),
                   ),
                 ),
@@ -988,14 +1604,61 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
   // 9. Action Buttons
   Widget _buildActionButtons(ShipmentModel shipment) {
     final authVm = context.watch<AuthViewModel>();
-    final isEmployee = authVm.user?.isEmployee == true;
-    final canCancel = shipment.status == 'created' || shipment.status == 'draft';
-    final canReceive = isEmployee && (shipment.status == 'created' || shipment.status == 'draft');
-    final canDeliver = isEmployee && (shipment.status == 'ready_for_pickup' || shipment.status == 'in_transit' || shipment.status == 'warehouse');
+    final user = authVm.user;
+    final isEmployee = user?.isEmployee == true;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final canCancel = !isEmployee && (shipment.status == 'created' || shipment.status == 'draft');
+    final canCreateReturn = !isEmployee && shipment.status == 'delivered' && !shipment.isReturn;
+    final canReceive = user?.canReceiveShipment(shipment) == true;
+    final canPrepareDelivery = user?.canPrepareDeliveryForShipment(shipment) == true;
+    final canDeliver = user?.canDeliverShipment(shipment) == true;
+    final canReportFailed = user?.canReportFailedDeliveryForShipment(shipment) == true;
+    final isPendingInOtherBranch = isEmployee &&
+        (shipment.status == 'created' || shipment.status == 'draft') &&
+        (user?.permissions.canReceive == true) &&
+        !canReceive;
+    final holdingBranchName = shipment.currentBranch?.name.isNotEmpty == true
+        ? shipment.currentBranch!.name
+        : (shipment.originBranch?.name ?? '');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (isPendingInOtherBranch) ...[
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: isDark ? Colors.amber.withValues(alpha: 0.14) : Colors.amber.shade50,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.amber.withValues(alpha: 0.45)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.lock_outline_rounded, size: 18, color: Colors.amber.shade800),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    holdingBranchName.isNotEmpty
+                        ? AppStrings.t(
+                            'هذه الشحنة حالياً في فرع ($holdingBranchName) ولا يمكن استلامها إلا من موظفي ذلك الفرع.',
+                            'This shipment is currently at ($holdingBranchName) branch and can only be received by its staff.',
+                          )
+                        : AppStrings.t(
+                            'هذه الشحنة ليست ضمن الفروع المسموح لك باستلامها.',
+                            'This shipment is outside your authorized branches for receiving.',
+                          ),
+                    style: GoogleFonts.cairo(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? Colors.amber.shade200 : Colors.amber.shade900,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
         if (canReceive) ...[
           AppButton(
             text: 'استلام الطرد وتصنيف البكج',
@@ -1007,14 +1670,84 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
           ),
           const SizedBox(height: 10),
         ],
+        if (canPrepareDelivery) ...[
+          AppButton(
+            text: AppStrings.t('تجهيز للتسليم (نقطة استلام / مندوب / ناقل)', 'Prepare Delivery (Pickup / Courier / 3PL)'),
+            color: Colors.orange.shade700,
+            icon: Icons.local_shipping_outlined,
+            onPressed: () {
+              PrepareDeliverySheet.open(
+                context,
+                shipment: shipment,
+                onSuccess: _loadDetails,
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+        ],
         if (canDeliver) ...[
           AppButton(
-            text: 'تسليم مباشر للعميل وتحصيل COD',
+            text: AppStrings.t('إتمام التسليم النهائي (الكود + التحصيل)', 'Complete Final Delivery (OTP + Collection)'),
             color: Colors.green.shade700,
-            icon: Icons.handshake_outlined,
+            icon: Icons.verified_user_outlined,
             onPressed: () {
-              _showDeliverToCustomerSheet(shipment);
+              FinalDeliverySheet.open(
+                context,
+                shipment: shipment,
+                onDelivered: _loadDetails,
+              );
             },
+          ),
+          const SizedBox(height: 10),
+        ],
+        if (canReportFailed) ...[
+          AppButton(
+            text: AppStrings.t('تسجيل تعذر التسليم', 'Report Failed Delivery'),
+            color: AppColors.error,
+            isOutlined: true,
+            icon: Icons.report_problem_outlined,
+            onPressed: () {
+              FailedDeliverySheet.open(
+                context,
+                shipment: shipment,
+                onReported: _loadDetails,
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+        ],
+        if (!isEmployee && shipment.canEdit) ...[
+          AppButton(
+            text: shipment.isImport && !shipment.hasMerchantTracking
+                ? AppStrings.t('إضافة رقم التتبع', 'Add Tracking Number')
+                : AppStrings.t('تعديل رقم التتبع', 'Edit Tracking Number'),
+            color: Colors.amber.shade800,
+            icon: Icons.qr_code_2_rounded,
+            onPressed: () => QuickTrackingSheet.open(
+              context,
+              shipment: shipment,
+              onUpdated: _handleShipmentUpdated,
+            ),
+          ),
+          const SizedBox(height: 10),
+          AppButton(
+            text: AppStrings.t('تعديل بيانات الشحنة', 'Edit Shipment Details'),
+            color: Colors.blue.shade700,
+            icon: Icons.edit_outlined,
+            onPressed: () => EditShipmentSheet.open(
+              context,
+              shipment: shipment,
+              onUpdated: _handleShipmentUpdated,
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        if (canCreateReturn) ...[
+          AppButton(
+            text: AppStrings.t('إنشاء طلب مرتجع', 'Create Return Request'),
+            color: Colors.deepOrange.shade700,
+            icon: Icons.assignment_return_rounded,
+            onPressed: () => _showCreateReturnSheet(shipment),
           ),
           const SizedBox(height: 10),
         ],
@@ -1027,7 +1760,7 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
             if (isEmployee) {
               context.push('/ops/lookup?q=${Uri.encodeComponent(shipment.trackingNumber)}');
             } else {
-              context.push('/shipment-details/${Uri.encodeComponent(shipment.trackingNumber)}');
+              context.push('/tracking');
             }
           },
         ),
@@ -1181,12 +1914,16 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
               fontWeight: FontWeight.w600,
             ),
           ),
-          Text(
-            value,
-            style: GoogleFonts.cairo(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: isDark ? Colors.white : const Color(0xFF0F172A),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: GoogleFonts.cairo(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
+              ),
             ),
           ),
         ],
@@ -1226,17 +1963,26 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
   }
 
   void _showReceivePackageSheet(ShipmentModel shipment) async {
+    if (context.read<AuthViewModel>().user?.canReceiveShipment(shipment) != true) {
+      return;
+    }
     final opsRepo = context.read<OperationsRepository>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    // Load package types & alerts if not yet loaded
-    List<PackageTypeModel> types = context.read<ReceivingCubit>().packageTypes;
+    // Load customer-specific package types & alerts
+    List<PackageTypeModel> types = const [];
     List<Map<String, dynamic>> alerts = context.read<ReceivingCubit>().handlingAlerts;
 
-    if (types.isEmpty) {
+    if (!shipment.isConsolidated) {
       try {
-        types = await opsRepo.getPackageTypes();
+        types = await opsRepo.getPackageTypes(
+          shipmentId: shipment.id,
+          branchId: shipment.destinationBranch?.id,
+        );
       } catch (_) {}
+      if (types.isEmpty && mounted) {
+        types = context.read<ReceivingCubit>().packageTypes;
+      }
     }
     if (alerts.isEmpty) {
       try {
@@ -1256,11 +2002,11 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
     }
 
     final weightController = TextEditingController(text: shipment.weight > 0 ? shipment.weight.toString() : '1.0');
-    final volumeController = TextEditingController(text: (shipment.package?.volume ?? 0.0).toString());
     final piecesController = TextEditingController(text: shipment.piecesCount > 0 ? shipment.piecesCount.toString() : '1');
     final notesController = TextEditingController();
     final selectedAlertIds = <int>{...shipment.handlingAlerts.map((a) => a.id)};
     bool isSubmitting = false;
+    String? modalError;
     XFile? pickedPhoto;
     String? photoBase64;
     String? photoFilename;
@@ -1324,76 +2070,143 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                     ),
                     const Divider(height: 24),
 
-                    // Package Type Selection
-                    Text(
-                      'نوع البكج / الطرد',
-                      style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      decoration: BoxDecoration(
-                        color: isDark ? AppColors.darkBackground : const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: isDark ? AppColors.darkBorder : AppColors.lightBorder),
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<int>(
-                          value: selectedType?.id,
-                          isExpanded: true,
-                          hint: Text('اختر نوع البكج', style: GoogleFonts.cairo(fontSize: 12)),
-                          items: types.map((type) {
-                            return DropdownMenuItem<int>(
-                              value: type.id,
-                              child: Text(type.name, style: GoogleFonts.cairo(fontSize: 13)),
-                            );
-                          }).toList(),
-                          onChanged: (val) {
-                            setModalState(() {
-                              final matches = types.where((t) => t.id == val);
-                              if (matches.isNotEmpty) selectedType = matches.first;
-                            });
-                          },
+                    if (shipment.childShipments.isNotEmpty) ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: isDark ? AppColors.accentPurpleBgDark : AppColors.accentPurpleBg,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.accentPurple.withValues(alpha: 0.35)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              AppStrings.t(
+                                'حزمة تجميعية (${shipment.childShipments.length} شحنات) — حدد البكج للتسعير',
+                                'Consolidated Bundle (${shipment.childShipments.length}) — Select Package Type',
+                              ),
+                              style: GoogleFonts.cairo(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.accentPurple,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            ...shipment.childShipments.map((c) => Text(
+                                  '• ${c.trackingNumber}${c.orderRef != null && c.orderRef!.isNotEmpty ? ' (#${c.orderRef})' : ''}',
+                                  style: GoogleFonts.cairo(fontSize: 11.5, fontWeight: FontWeight.w600),
+                                )),
+                          ],
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 14),
+                      const SizedBox(height: 14),
+                    ],
 
-                    // Weight and Pieces
-                    Row(
-                      children: [
-                        Expanded(
-                          child: AppTextField(
-                            label: 'الوزن (كجم)',
-                            controller: weightController,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            prefixIcon: Icons.scale_outlined,
+                    if (shipment.isReturn) ...[
+                      const SizedBox(height: 6),
+                      const ReturnBadge(compact: true),
+                    ],
+                    if (shipment.isConsolidated) ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: isDark ? AppColors.accentPurpleBgDark : AppColors.accentPurpleBg,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.accentPurple.withValues(alpha: 0.3)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.layers_rounded, color: AppColors.accentPurple, size: 20),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                AppStrings.t(
+                                  'شحنة تجميعية — يكفي التقاط صورة الإثبات وتأكيد الاستلام بدون تحديد الطرد أو السعر.',
+                                  'Consolidated shipment — capture pickup photo and confirm receipt without package type or pricing.',
+                                ),
+                                style: GoogleFonts.cairo(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.accentPurple,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ] else ...[
+                      // Package Type Selection
+                      Text(
+                        'نوع البكج / الطرد',
+                        style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: isDark ? AppColors.darkBackground : const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: isDark ? AppColors.darkBorder : AppColors.lightBorder),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<int>(
+                            value: selectedType?.id,
+                            isExpanded: true,
+                            hint: Text('اختر نوع البكج', style: GoogleFonts.cairo(fontSize: 12)),
+                            items: types.map((type) {
+                              return DropdownMenuItem<int>(
+                                value: type.id,
+                                child: Text(type.name, style: GoogleFonts.cairo(fontSize: 13)),
+                              );
+                            }).toList(),
+                            onChanged: (val) {
+                              setModalState(() {
+                                final matches = types.where((t) => t.id == val);
+                                if (matches.isNotEmpty) selectedType = matches.first;
+                              });
+                            },
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: AppTextField(
-                            label: 'عدد القطع',
-                            controller: piecesController,
-                            keyboardType: TextInputType.number,
-                            prefixIcon: Icons.inventory_2_outlined,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
+                      ),
+                      const SizedBox(height: 14),
 
-                    // Volume
-                    AppTextField(
-                      label: 'الحجم (م³ اختياري)',
-                      controller: volumeController,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      prefixIcon: Icons.aspect_ratio_outlined,
-                    ),
-                    const SizedBox(height: 14),
+                      // Weight and Pieces (hide weight for consolidated parent bundles)
+                      if (shipment.childShipments.isNotEmpty)
+                        AppTextField(
+                          label: 'عدد القطع',
+                          controller: piecesController,
+                          keyboardType: TextInputType.number,
+                          prefixIcon: Icons.inventory_2_outlined,
+                        )
+                      else
+                        Row(
+                          children: [
+                            Expanded(
+                              child: AppTextField(
+                                label: 'الوزن (كجم)',
+                                controller: weightController,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                prefixIcon: Icons.scale_outlined,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: AppTextField(
+                                label: 'عدد القطع',
+                                controller: piecesController,
+                                keyboardType: TextInputType.number,
+                                prefixIcon: Icons.inventory_2_outlined,
+                              ),
+                            ),
+                          ],
+                        ),
+                      const SizedBox(height: 14),
+                    ],
 
                     // Handling Alerts
-                    if (alerts.isNotEmpty) ...[
+                    if (!shipment.isConsolidated && alerts.isNotEmpty) ...[
                       Text(
                         'تنبيهات المناولة الخاصة',
                         style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
@@ -1406,7 +2219,16 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                           final id = alert['id'] as int? ?? 0;
                           final isSelected = selectedAlertIds.contains(id);
                           return FilterChip(
-                            label: Text(alert['name'] ?? '', style: GoogleFonts.cairo(fontSize: 11)),
+                            label: Text(
+                              alert['name'] ?? '',
+                              style: GoogleFonts.cairo(
+                                fontSize: 11.5,
+                                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                                color: isSelected
+                                    ? AppColors.primary
+                                    : (isDark ? AppColors.darkText : AppColors.lightText),
+                              ),
+                            ),
                             selected: isSelected,
                             selectedColor: AppColors.primary.withValues(alpha: 0.2),
                             checkmarkColor: AppColors.primary,
@@ -1518,6 +2340,7 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                                 );
                                 if (image != null) {
                                   final bytes = await image.readAsBytes();
+                                  if (!dialogCtx.mounted) return;
                                   setModalState(() {
                                     pickedPhoto = image;
                                     photoBase64 = base64Encode(bytes);
@@ -1547,6 +2370,7 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                                 );
                                 if (image != null) {
                                   final bytes = await image.readAsBytes();
+                                  if (!dialogCtx.mounted) return;
                                   setModalState(() {
                                     pickedPhoto = image;
                                     photoBase64 = base64Encode(bytes);
@@ -1567,7 +2391,15 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                       maxLines: 2,
                       prefixIcon: Icons.edit_note_outlined,
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 14),
+
+                    if (modalError != null) ...[
+                      InlineErrorBanner(
+                        message: modalError!,
+                        onDismiss: () => setModalState(() => modalError = null),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
 
                     AppButton(
                       text: isSubmitting ? 'جاري الاستلام...' : 'تأكيد الاستلام وتصنيف البكج',
@@ -1576,20 +2408,34 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                       onPressed: isSubmitting
                           ? null
                           : () async {
-                              setModalState(() => isSubmitting = true);
+                              if (!shipment.isConsolidated &&
+                                  shipment.childShipments.isNotEmpty &&
+                                  selectedType == null) {
+                                setModalState(() {
+                                  modalError = 'يرجى تحديد نوع البكج لتسعير الحزمة التجميعية';
+                                });
+                                return;
+                              }
+                              setModalState(() {
+                                isSubmitting = true;
+                                modalError = null;
+                              });
                               try {
-                                final weight = double.tryParse(weightController.text);
-                                final volume = double.tryParse(volumeController.text);
-                                final pieces = int.tryParse(piecesController.text);
+                                final isConsolidated = shipment.isConsolidated;
+                                final isBundle = shipment.childShipments.isNotEmpty;
+                                final weight = (isConsolidated || isBundle) ? null : double.tryParse(weightController.text);
+                                final pieces = isConsolidated ? null : int.tryParse(piecesController.text);
 
                                 await opsRepo.receiveShipment(
                                   shipmentIdOrTracking: shipment.id,
                                   trackingNumber: shipment.trackingNumber,
-                                  packageTypeId: selectedType?.id,
+                                  packageTypeId: isConsolidated ? null : selectedType?.id,
                                   weight: weight,
-                                  volume: volume,
+                                  volume: null,
                                   piecesCount: pieces,
-                                  handlingAlertIds: selectedAlertIds.isNotEmpty ? selectedAlertIds.toList() : null,
+                                  handlingAlertIds: isConsolidated
+                                      ? null
+                                      : (selectedAlertIds.isNotEmpty ? selectedAlertIds.toList() : null),
                                   notes: notesController.text.trim(),
                                   pickupPhotoBase64: photoBase64,
                                   pickupPhotoFilename: photoFilename,
@@ -1605,17 +2451,15 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                                     backgroundColor: AppColors.success,
                                   ),
                                 );
-                                context.read<ShipmentsViewModel>().loadShipmentDetails(widget.trackingOrName);
+                                _loadDetails();
                                 context.read<ReceivingCubit>().loadPendingShipments();
                               } catch (e) {
-                                setModalState(() => isSubmitting = false);
-                                if (!mounted) return;
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('فشل الاستلام: $e', style: GoogleFonts.cairo()),
-                                    backgroundColor: AppColors.error,
-                                  ),
-                                );
+                                if (dialogCtx.mounted) {
+                                  setModalState(() {
+                                    isSubmitting = false;
+                                    modalError = 'فشل الاستلام: $e';
+                                  });
+                                }
                               }
                             },
                     ),
@@ -1626,22 +2470,22 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
           },
         );
       },
-    ).whenComplete(() {
-      weightController.dispose();
-      volumeController.dispose();
-      piecesController.dispose();
-      notesController.dispose();
-    });
+    );
   }
 
   void _showDeliverToCustomerSheet(ShipmentModel shipment) {
+    if (context.read<AuthViewModel>().user?.canDeliverShipment(shipment) != true) {
+      return;
+    }
     final opsRepo = context.read<OperationsRepository>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cod = shipment.financials?.codAmount ?? 0.0;
+    final cod = shipment.isReturn ? 0.0 : (shipment.financials?.codAmount ?? 0.0);
+    final codFee = shipment.isReturn ? 0.0 : (shipment.financials?.codFee ?? 0.0);
     final currency = shipment.financials?.currency ?? 'SAR';
     bool codCollected = cod <= 0;
     final notesController = TextEditingController();
     bool isSubmitting = false;
+    String? modalError;
 
     showModalBottomSheet(
       context: context,
@@ -1717,8 +2561,13 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text('مبلغ التحصيل (COD)', style: GoogleFonts.cairo(fontSize: 11, color: Colors.amber.shade900)),
-                                  Text('$cod $currency', style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.amber.shade900)),
+                                  Text(AppStrings.t('المبلغ المطلوب تحصيله (COD)', 'COD Amount to Collect'), style: GoogleFonts.cairo(fontSize: 11, color: Colors.amber.shade900)),
+                                  Text('${cod.toStringAsFixed(2)} $currency', style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.amber.shade900)),
+                                  if (codFee > 0)
+                                    Text(
+                                      '${AppStrings.t('يشمل رسوم COD:', 'Incl. COD fee:')} ${codFee.toStringAsFixed(2)} $currency',
+                                      style: GoogleFonts.cairo(fontSize: 10, color: Colors.amber.shade900),
+                                    ),
                                 ],
                               ),
                             ),
@@ -1726,6 +2575,32 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                               value: codCollected,
                               onChanged: (val) => setModalState(() => codCollected = val ?? false),
                               activeColor: AppColors.primary,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ] else ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF1E3A2F) : const Color(0xFFF0FDF4),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.success.withValues(alpha: 0.45)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.verified_outlined, color: AppColors.success, size: 22),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                AppStrings.t('مدفوعة بالكامل — لا يوجد تحصيل', 'Fully Paid — No Collection'),
+                                style: GoogleFonts.cairo(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.success,
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -1739,7 +2614,15 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                       maxLines: 2,
                       prefixIcon: Icons.edit_note_outlined,
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 14),
+
+                    if (modalError != null) ...[
+                      InlineErrorBanner(
+                        message: modalError!,
+                        onDismiss: () => setModalState(() => modalError = null),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
 
                     AppButton(
                       text: isSubmitting ? 'جاري التسليم...' : 'تأكيد التسليم للعميل',
@@ -1750,15 +2633,15 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                           ? null
                           : () async {
                               if (cod > 0 && !codCollected) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('يرجى تأكيد استلام مبلغ COD أولاً', style: GoogleFonts.cairo()),
-                                    backgroundColor: Colors.amber.shade800,
-                                  ),
-                                );
+                                setModalState(() {
+                                  modalError = 'يرجى تأكيد استلام مبلغ COD أولاً';
+                                });
                                 return;
                               }
-                              setModalState(() => isSubmitting = true);
+                              setModalState(() {
+                                isSubmitting = true;
+                                modalError = null;
+                              });
                               try {
                                 await opsRepo.deliverToCustomer(
                                   trackingNumber: shipment.trackingNumber,
@@ -1775,16 +2658,14 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                                     backgroundColor: AppColors.success,
                                   ),
                                 );
-                                context.read<ShipmentsViewModel>().loadShipmentDetails(widget.trackingOrName);
+                                _loadDetails();
                               } catch (e) {
-                                setModalState(() => isSubmitting = false);
-                                if (!mounted) return;
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('فشل التسليم: $e', style: GoogleFonts.cairo()),
-                                    backgroundColor: AppColors.error,
-                                  ),
-                                );
+                                if (dialogCtx.mounted) {
+                                  setModalState(() {
+                                    isSubmitting = false;
+                                    modalError = 'فشل التسليم: $e';
+                                  });
+                                }
                               }
                             },
                     ),
@@ -1795,8 +2676,294 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
           },
         );
       },
-    ).whenComplete(() {
-      notesController.dispose();
-    });
+    );
+  }
+
+  void _showCreateReturnSheet(ShipmentModel shipment) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final repo = context.read<ShippingRepository>();
+    String selectedReason = 'wrong_size';
+    String selectedPickupMethod = 'drop_off';
+    final notesCtrl = TextEditingController();
+    bool isSubmitting = false;
+    String? modalError;
+
+    final reasons = <Map<String, String>>[
+      {'code': 'damaged', 'label': AppStrings.t('تالف / مكسور', 'Damaged')},
+      {'code': 'wrong_item', 'label': AppStrings.t('منتج خاطئ', 'Wrong Item')},
+      {'code': 'wrong_size', 'label': AppStrings.t('مقاس غير مناسب', 'Wrong Size')},
+      {'code': 'no_longer_needed', 'label': AppStrings.t('لم يعد مطلوباً', 'No Longer Needed')},
+      {'code': 'customer_refused', 'label': AppStrings.t('رفض العميل الاستلام', 'Customer Refused')},
+      {'code': 'unreachable', 'label': AppStrings.t('تعذر الوصول للعميل', 'Customer Unreachable')},
+      {'code': 'other', 'label': AppStrings.t('سبب آخر', 'Other')},
+    ];
+
+    showModalBottomSheet(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (dialogCtx, setModalState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(dialogCtx).viewInsets.bottom + 20,
+                left: 20,
+                right: 20,
+                top: 20,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.deepOrange.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(Icons.assignment_return_rounded, color: Colors.deepOrange, size: 22),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                AppStrings.t('إنشاء طلب مرتجع', 'Create Return Request'),
+                                style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.w800),
+                              ),
+                              Text(
+                                '${AppStrings.t('الشحنة الأصلية:', 'Original Shipment:')} ${shipment.trackingNumber}',
+                                style: GoogleFonts.cairo(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.w700),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 24),
+                    DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      value: selectedReason,
+                      decoration: InputDecoration(
+                        labelText: AppStrings.t('سبب الإرجاع *', 'Return Reason *'),
+                        labelStyle: GoogleFonts.cairo(fontSize: 13),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      items: reasons
+                          .map((r) => DropdownMenuItem<String>(
+                                value: r['code']!,
+                                child: Text(r['label']!, style: GoogleFonts.cairo(fontSize: 14)),
+                              ))
+                          .toList(),
+                      onChanged: (val) {
+                        if (val != null) setModalState(() => selectedReason = val);
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      AppStrings.t('طريقة استلام المرتجع', 'Return Pickup Method'),
+                      style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ChoiceChip(
+                            label: SizedBox(
+                              width: double.infinity,
+                              child: Text(
+                                AppStrings.t('تسليم في الفرع', 'Drop-off'),
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.cairo(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: selectedPickupMethod == 'drop_off'
+                                      ? Colors.white
+                                      : (isDark ? AppColors.darkText : AppColors.lightText),
+                                ),
+                              ),
+                            ),
+                            selected: selectedPickupMethod == 'drop_off',
+                            selectedColor: AppColors.primary,
+                            checkmarkColor: Colors.white,
+                            onSelected: (_) => setModalState(() => selectedPickupMethod = 'drop_off'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ChoiceChip(
+                            label: SizedBox(
+                              width: double.infinity,
+                              child: Text(
+                                AppStrings.t('استلام عبر مندوب', 'Courier Pickup'),
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.cairo(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: selectedPickupMethod == 'courier_pickup'
+                                      ? Colors.white
+                                      : (isDark ? AppColors.darkText : AppColors.lightText),
+                                ),
+                              ),
+                            ),
+                            selected: selectedPickupMethod == 'courier_pickup',
+                            selectedColor: AppColors.primary,
+                            checkmarkColor: Colors.white,
+                            onSelected: (_) => setModalState(() => selectedPickupMethod = 'courier_pickup'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    AppTextField(
+                      controller: notesCtrl,
+                      label: AppStrings.t('ملاحظات (اختياري)', 'Notes (Optional)'),
+                      maxLines: 2,
+                      prefixIcon: Icons.edit_note_outlined,
+                    ),
+                    const SizedBox(height: 14),
+                    if (modalError != null) ...[
+                      InlineErrorBanner(
+                        message: modalError!,
+                        onDismiss: () => setModalState(() => modalError = null),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                    AppButton(
+                      text: AppStrings.t('تأكيد إنشاء بوليصة المرتجع', 'Confirm Return Waybill'),
+                      color: Colors.deepOrange.shade700,
+                      isLoading: isSubmitting,
+                      onPressed: isSubmitting
+                          ? null
+                          : () async {
+                              setModalState(() {
+                                isSubmitting = true;
+                                modalError = null;
+                              });
+                              try {
+                                final ref = shipment.trackingNumber.isNotEmpty
+                                    ? shipment.trackingNumber
+                                    : shipment.name;
+                                final created = await repo.createReturnShipment(
+                                  trackingNumber: ref,
+                                  returnReason: selectedReason,
+                                  returnPickupMethod: selectedPickupMethod,
+                                  notes: notesCtrl.text,
+                                );
+                                if (ctx.mounted) Navigator.pop(ctx);
+                                if (!mounted) return;
+                                context.read<ShipmentsViewModel>().loadShipments(isEmployee: false);
+                                _showReturnCreatedDialog(created);
+                              } catch (e) {
+                                if (dialogCtx.mounted) {
+                                  setModalState(() {
+                                    isSubmitting = false;
+                                    modalError = e.toString();
+                                  });
+                                }
+                              }
+                            },
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showReturnCreatedDialog(ShipmentModel returnShipment) {
+    final retWaybill = returnShipment.trackingNumber.isNotEmpty
+        ? returnShipment.trackingNumber
+        : returnShipment.name;
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(
+          children: [
+            const Icon(Icons.check_circle_rounded, color: AppColors.success),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                AppStrings.t('تم إنشاء بوليصة المرتجع', 'Return Waybill Created'),
+                style: GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              AppStrings.t(
+                'تم إصدار شحنة المرتجع بنجاح ويمكنك نسخ رقم البوليصة ومشاركتها مع العميل:',
+                'The return shipment was created. Copy or share the waybill number with the customer:',
+              ),
+              style: GoogleFonts.cairo(fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.deepOrange.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.deepOrange.withValues(alpha: 0.35)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      retWaybill,
+                      style: GoogleFonts.cairo(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.deepOrange.shade800,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.copy_rounded, size: 18, color: Colors.deepOrange),
+                    onPressed: () => _copyToClipboard(
+                      retWaybill,
+                      AppStrings.t('تم نسخ رقم بوليصة المرتجع', 'Return waybill copied'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: Text(AppStrings.t('إغلاق', 'Close'), style: GoogleFonts.cairo()),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(dialogCtx);
+              context.push('/shipment-details/${Uri.encodeComponent(retWaybill)}');
+            },
+            child: Text(
+              AppStrings.t('عرض شحنة المرتجع', 'View Return Shipment'),
+              style: GoogleFonts.cairo(fontWeight: FontWeight.bold, color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

@@ -18,7 +18,10 @@ class AuthRepository {
     String? db,
   }) async {
     final res = await _authService.login(login: login, password: password, db: db);
-    final token = res['token'] ?? '';
+    final token = res['token']?.toString().trim() ?? '';
+    if (token.isEmpty) {
+      throw ApiException('Authentication failed: missing token');
+    }
     await LocalStorage.saveToken(token);
 
     if (res['user'] != null) {
@@ -31,13 +34,72 @@ class AuthRepository {
       _currentUser = await _authService.getProfile();
     }
 
-    _currentUser = await _enrichWithOpsProfile(_currentUser!);
+    if (_currentUser!.isEmployee) {
+      _currentUser = await _enrichWithOpsProfile(_currentUser!);
+    }
 
     // Register FCM device token with backend and subscribe to role-based topics
     try {
       await NotificationService().registerTokenWithBackend(
         _authService.apiClient,
-        role: _currentUser?.userType,
+        role: _currentUser?.isCourier == true ? 'courier' : _currentUser?.userType,
+      );
+    } catch (_) {}
+
+    return _currentUser!;
+  }
+
+  Future<Map<String, dynamic>> requestSignupOtp({
+    required String name,
+    required String phone,
+  }) {
+    return _authService.requestSignupOtp(name: name, phone: phone);
+  }
+
+  Future<String> verifySignupOtp({
+    required String phone,
+    required String otp,
+  }) async {
+    final res = await _authService.verifySignupOtp(phone: phone, otp: otp);
+    final token = res['verification_token']?.toString().trim() ?? '';
+    if (token.isEmpty) {
+      throw ApiException('Verification failed: missing verification token');
+    }
+    return token;
+  }
+
+  Future<UserModel> completeSignup({
+    required String name,
+    required String phone,
+    required String verificationToken,
+    required String password,
+  }) async {
+    final res = await _authService.completeSignup(
+      name: name,
+      phone: phone,
+      verificationToken: verificationToken,
+      password: password,
+    );
+    final token = res['token']?.toString().trim() ?? '';
+    if (token.isEmpty) {
+      throw ApiException('Registration failed: missing token');
+    }
+    await LocalStorage.saveToken(token);
+
+    if (res['user'] is Map) {
+      final userMap = Map<String, dynamic>.from(res['user']);
+      if (res['partner'] != null) {
+        userMap['partner'] = res['partner'];
+      }
+      _currentUser = UserModel.fromJson(userMap);
+    } else {
+      _currentUser = await _authService.getProfile();
+    }
+
+    try {
+      await NotificationService().registerTokenWithBackend(
+        _authService.apiClient,
+        role: _currentUser?.userType ?? 'customer',
       );
     } catch (_) {}
 
@@ -55,13 +117,15 @@ class AuthRepository {
         _currentUser = null;
         return null;
       }
-      _currentUser = await _enrichWithOpsProfile(user);
+      _currentUser = user.isEmployee
+          ? await _enrichWithOpsProfile(user)
+          : user;
 
       // Ensure device token registered and topic subscriptions synced for active session
       try {
         await NotificationService().registerTokenWithBackend(
           _authService.apiClient,
-          role: user.userType,
+          role: _currentUser?.isCourier == true ? 'courier' : _currentUser?.userType,
         );
       } catch (_) {}
 
@@ -97,14 +161,33 @@ class AuthRepository {
   }
 
   Future<UserModel> _enrichWithOpsProfile(UserModel user) async {
+    if (!user.isEmployee) return user;
     try {
       final opsData = await _authService.getOpsProfile();
       if (opsData.isEmpty) return user;
       final role = opsData['role'] is String && (opsData['role'] as String).isNotEmpty
           ? opsData['role'] as String
           : user.role;
+      final opsUserType = opsData['user_type'] is String &&
+              (opsData['user_type'] as String).isNotEmpty
+          ? (opsData['user_type'] as String).toLowerCase()
+          : user.userType;
       final isHq = (opsData['is_hq'] ?? opsData['isHq']) == true;
-      final permissions = OpsPermissions.fromJson(opsData['permissions']);
+      final isCourierFlag = (opsData['is_courier'] ?? opsData['isCourier']) == true ||
+          role?.toLowerCase() == 'courier' ||
+          opsUserType == 'courier';
+      final courierPaymentType =
+          opsData['courier_payment_type'] is String &&
+                  (opsData['courier_payment_type'] as String).isNotEmpty
+              ? opsData['courier_payment_type'] as String
+              : user.courierPaymentType;
+      final rawPickupPoint = opsData['pickup_point'] ?? opsData['pickupPoint'];
+      final pickupPoint = rawPickupPoint is Map
+          ? Map<String, dynamic>.from(rawPickupPoint)
+          : user.pickupPoint;
+      final permissions = opsData['permissions'] is Map
+          ? OpsPermissions.fromJson(opsData['permissions'])
+          : user.permissions;
       final rawActiveBranch = opsData['active_branch'] ?? opsData['activeBranch'];
       final activeBranch = rawActiveBranch is Map
           ? BranchModel.fromJson(Map<String, dynamic>.from(rawActiveBranch))
@@ -118,8 +201,12 @@ class AuthRepository {
               .toList()
           : user.allowedBranches;
       return user.copyWith(
+        userType: opsUserType,
         role: role,
         isHq: isHq,
+        isCourierFlag: isCourierFlag,
+        courierPaymentType: courierPaymentType,
+        pickupPoint: pickupPoint,
         permissions: permissions,
         activeBranch: activeBranch,
         allowedBranches: allowedBranches,

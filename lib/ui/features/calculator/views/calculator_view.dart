@@ -5,8 +5,8 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_text_field.dart';
+import '../../../shared/widgets/branch_search_picker.dart';
 import '../view_models/calculator_view_model.dart';
-import '../../../../data/models/branch_model.dart';
 import '../../../../data/models/package_type_model.dart';
 
 class CalculatorView extends StatefulWidget {
@@ -57,19 +57,19 @@ class _CalculatorViewState extends State<CalculatorView> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('مسار الشحنة والوجهة', style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
+                        Text(AppStrings.t('مسار الشحنة والوجهة', 'Shipment Route & Destination'), style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
                         const SizedBox(height: 8),
-                        DropdownButtonFormField<BranchModel>(
-                          value: vm.selectedDestination,
-                          decoration: const InputDecoration(contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12)),
-                          items: destinations.map((b) => DropdownMenuItem(value: b, child: Text(b.name))).toList(),
-                          onChanged: (val) {
+                        BranchSearchField(
+                          label: AppStrings.t('الوجهة', 'Destination'),
+                          branches: destinations,
+                          selectedBranchId: vm.selectedDestination?.id,
+                          onSelected: (val) {
                             if (val != null) vm.setDestination(val);
                           },
                         ),
                         const SizedBox(height: 18),
 
-                        Text('نوع الصندوق / الطرد', style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
+                        Text(AppStrings.t('نوع الصندوق / الطرد', 'Package / Box Type'), style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
                         const SizedBox(height: 8),
                         DropdownButtonFormField<PackageTypeModel>(
                           value: vm.selectedPackageType,
@@ -84,7 +84,9 @@ class _CalculatorViewState extends State<CalculatorView> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text('الوزن التقديري:', style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
+                            Expanded(
+                              child: Text(AppStrings.t('الوزن التقديري:', 'Estimated Weight:'), style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
+                            ),
                             Text('${vm.weight.toStringAsFixed(1)} ${AppStrings.kg}',
                                 style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.primary)),
                           ],
@@ -99,24 +101,52 @@ class _CalculatorViewState extends State<CalculatorView> {
                         ),
                         const SizedBox(height: 14),
 
-                        Text('طريقة الدفع', style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
+                        Text(AppStrings.t('طريقة الدفع', 'Payment Method'), style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
                         const SizedBox(height: 8),
                         Row(
                           children: [
                             Expanded(
                               child: ChoiceChip(
-                                label: const Text('الدفع عند الاستلام (COD)'),
+                                label: SizedBox(
+                                  width: double.infinity,
+                                  child: Text(
+                                    AppStrings.t('الدفع عند الاستلام (COD)', 'Cash on Delivery (COD)'),
+                                    textAlign: TextAlign.center,
+                                    style: GoogleFonts.cairo(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: vm.paymentMethod == 'cod'
+                                          ? Colors.white
+                                          : (isDark ? AppColors.darkText : AppColors.lightText),
+                                    ),
+                                  ),
+                                ),
                                 selected: vm.paymentMethod == 'cod',
                                 selectedColor: AppColors.primary,
+                                checkmarkColor: Colors.white,
                                 onSelected: (_) => vm.setPaymentMethod('cod'),
                               ),
                             ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: ChoiceChip(
-                                label: const Text('مدفوع مسبقاً'),
+                                label: SizedBox(
+                                  width: double.infinity,
+                                  child: Text(
+                                    AppStrings.t('مدفوع مسبقاً', 'Prepaid'),
+                                    textAlign: TextAlign.center,
+                                    style: GoogleFonts.cairo(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: vm.paymentMethod == 'prepaid'
+                                          ? Colors.white
+                                          : (isDark ? AppColors.darkText : AppColors.lightText),
+                                    ),
+                                  ),
+                                ),
                                 selected: vm.paymentMethod == 'prepaid',
                                 selectedColor: AppColors.primary,
+                                checkmarkColor: Colors.white,
                                 onSelected: (_) => vm.setPaymentMethod('prepaid'),
                               ),
                             ),
@@ -126,7 +156,7 @@ class _CalculatorViewState extends State<CalculatorView> {
                           const SizedBox(height: 14),
                           AppTextField(
                             controller: _codController,
-                            label: 'قيمة السلعة المراد تحصيلها (SAR)',
+                            label: AppStrings.t('قيمة السلعة المراد تحصيلها (SAR)', 'COD Amount to Collect (SAR)'),
                             keyboardType: TextInputType.number,
                             onChanged: (val) => vm.setCodAmount(double.tryParse(val) ?? 0.0),
                           ),
@@ -147,10 +177,13 @@ class _CalculatorViewState extends State<CalculatorView> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              'فاتورة التسعير المقدرة',
-                              style: GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.bold),
+                            Expanded(
+                              child: Text(
+                                AppStrings.t('فاتورة التسعير المقدرة', 'Estimated Price Quote'),
+                                style: GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.bold),
+                              ),
                             ),
+                            const SizedBox(width: 8),
                             if (vm.isCalculating)
                               const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary))
                             else
@@ -160,23 +193,26 @@ class _CalculatorViewState extends State<CalculatorView> {
                                   color: AppColors.success.withOpacity(0.15),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
-                                child: Text('تسعير معتمد وفق العقد', style: GoogleFonts.cairo(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.success)),
+                                child: Text(AppStrings.t('تسعير معتمد وفق العقد', 'Contract-Approved Pricing'), style: GoogleFonts.cairo(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.success)),
                               ),
                           ],
                         ),
                         const Divider(height: 24),
-                        _buildRow('أجرة الشحن الأساسية:', '${result?.basePrice ?? 49} ${AppStrings.sar}', isDark),
+                        _buildRow(AppStrings.t('أجرة الشحن الأساسية:', 'Base Shipping Fee:'), '${result?.basePrice ?? 49} ${AppStrings.sar}', isDark),
                         const SizedBox(height: 8),
                         if ((result?.extraWeightFee ?? 0) > 0) ...[
-                          _buildRow('رسوم الوزن الإضافي:', '${result!.extraWeightFee} ${AppStrings.sar}', isDark),
+                          _buildRow(AppStrings.t('رسوم الوزن الإضافي:', 'Extra Weight Fee:'), '${result!.extraWeightFee} ${AppStrings.sar}', isDark),
                           const SizedBox(height: 8),
                         ],
-                        _buildRow('المدة المتوقعة للتوصيل:', '${result?.estimatedDays ?? 1} يوم', isDark),
+                        _buildRow(AppStrings.t('المدة المتوقعة للتوصيل:', 'Estimated Delivery:'), '${result?.estimatedDays ?? 1} ${AppStrings.t('يوم', 'day(s)')}', isDark),
                         const Divider(height: 24),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text('إجمالي التكلفة المتوقعة:', style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.bold)),
+                            Expanded(
+                              child: Text(AppStrings.t('إجمالي التكلفة المتوقعة:', 'Total Estimated Cost:'), style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.bold)),
+                            ),
+                            const SizedBox(width: 8),
                             Text(
                               '${result?.totalPrice ?? 49} ${AppStrings.sar}',
                               style: GoogleFonts.cairo(fontSize: 22, fontWeight: FontWeight.w900, color: AppColors.primary),
@@ -196,7 +232,10 @@ class _CalculatorViewState extends State<CalculatorView> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: GoogleFonts.cairo(fontSize: 12, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext)),
+        Expanded(
+          child: Text(label, style: GoogleFonts.cairo(fontSize: 12, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext)),
+        ),
+        const SizedBox(width: 8),
         Text(value, style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
       ],
     );

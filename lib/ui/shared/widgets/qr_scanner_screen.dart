@@ -1,20 +1,42 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 
 class QrScannerScreen extends StatefulWidget {
-  final String title;
+  final String? title;
+  final Future<({bool ok, String message, int? remaining})> Function(String code)? onContinuousScan;
+  final int? initialRemaining;
 
   const QrScannerScreen({
     super.key,
-    this.title = 'مسح الباركود / QR Code',
+    this.title,
+    this.onContinuousScan,
+    this.initialRemaining,
   });
 
-  static Future<String?> open(BuildContext context, {String title = 'مسح الباركود / QR Code'}) async {
+  static Future<String?> open(BuildContext context, {String? title}) async {
     return await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (_) => QrScannerScreen(title: title),
+      ),
+    );
+  }
+
+  static Future<void> openContinuous(
+    BuildContext context, {
+    String? title,
+    required Future<({bool ok, String message, int? remaining})> Function(String code) onScan,
+    int? initialRemaining,
+  }) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => QrScannerScreen(
+          title: title ?? AppStrings.t('مسح متواصل', 'Continuous Scan'),
+          onContinuousScan: onScan,
+          initialRemaining: initialRemaining,
+        ),
       ),
     );
   }
@@ -27,9 +49,17 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
   late final MobileScannerController _controller;
   bool _hasScanned = false;
 
+  // Continuous scan state
+  bool get _isContinuous => widget.onContinuousScan != null;
+  bool _isProcessing = false;
+  final Map<String, DateTime> _recentScans = {};
+  ({bool ok, String message})? _lastStatus;
+  int? _remaining;
+
   @override
   void initState() {
     super.initState();
+    _remaining = widget.initialRemaining;
     _controller = MobileScannerController(
       detectionSpeed: DetectionSpeed.noDuplicates,
       facing: CameraFacing.back,
@@ -44,14 +74,51 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
   }
 
   void _onDetect(BarcodeCapture capture) {
-    if (_hasScanned) return;
+    if (!_isContinuous && _hasScanned) return;
 
     for (final barcode in capture.barcodes) {
       final code = barcode.rawValue?.trim();
       if (code != null && code.isNotEmpty) {
-        setState(() => _hasScanned = true);
-        Navigator.of(context).pop(code);
+        if (_isContinuous) {
+          _handleContinuousCode(code);
+        } else {
+          setState(() => _hasScanned = true);
+          Navigator.of(context).pop(code);
+        }
         break;
+      }
+    }
+  }
+
+  Future<void> _handleContinuousCode(String code) async {
+    if (_isProcessing) return;
+
+    final now = DateTime.now();
+    final lastTime = _recentScans[code];
+    if (lastTime != null && now.difference(lastTime) < const Duration(milliseconds: 2500)) {
+      return;
+    }
+
+    _recentScans[code] = now;
+    setState(() => _isProcessing = true);
+
+    try {
+      final result = await widget.onContinuousScan!(code);
+      if (!mounted) return;
+      setState(() {
+        _lastStatus = (ok: result.ok, message: result.message);
+        if (result.remaining != null) {
+          _remaining = result.remaining;
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _lastStatus = (ok: false, message: AppStrings.t('حدث خطأ أثناء المعالجة', 'An error occurred while processing'));
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isProcessing = false);
       }
     }
   }
@@ -62,13 +129,13 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text('إدخال الرمز يدوياً', style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16)),
+        title: Text(AppStrings.t('إدخال الرمز يدوياً', 'Enter Code Manually'), style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16)),
         content: SingleChildScrollView(
           child: TextField(
             controller: textController,
             autofocus: true,
             decoration: InputDecoration(
-              hintText: 'اكتب رقم الشحنة أو الباركود...',
+              hintText: AppStrings.t('اكتب رقم الشحنة أو الباركود...', 'Enter shipment number or barcode...'),
               hintStyle: GoogleFonts.cairo(fontSize: 13),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             ),
@@ -78,7 +145,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text('إلغاء', style: GoogleFonts.cairo(color: Colors.grey)),
+            child: Text(AppStrings.t('إلغاء', 'Cancel'), style: GoogleFonts.cairo(color: Colors.grey)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
@@ -86,14 +153,18 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
               final val = textController.text.trim();
               Navigator.pop(ctx);
               if (val.isNotEmpty) {
-                Navigator.of(context).pop(val);
+                if (_isContinuous) {
+                  _handleContinuousCode(val);
+                } else {
+                  Navigator.of(context).pop(val);
+                }
               }
             },
-            child: Text('تأكيد', style: GoogleFonts.cairo(color: Colors.white, fontWeight: FontWeight.bold)),
+            child: Text(AppStrings.t('تأكيد', 'Confirm'), style: GoogleFonts.cairo(color: Colors.white, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
-    ).whenComplete(() => textController.dispose());
+    );
   }
 
   @override
@@ -108,7 +179,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Text(
-          widget.title,
+          widget.title ?? AppStrings.t('مسح الباركود / QR Code', 'Scan Barcode / QR Code'),
           style: GoogleFonts.cairo(
             color: Colors.white,
             fontSize: 16,
@@ -118,17 +189,17 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.flash_on, color: Colors.white),
-            tooltip: 'تشغيل/إطفاء الفلاش',
+            tooltip: AppStrings.t('تشغيل/إطفاء الفلاش', 'Toggle Flash'),
             onPressed: () => _controller.toggleTorch(),
           ),
           IconButton(
             icon: const Icon(Icons.cameraswitch, color: Colors.white),
-            tooltip: 'تبديل الكاميرا',
+            tooltip: AppStrings.t('تبديل الكاميرا', 'Switch Camera'),
             onPressed: () => _controller.switchCamera(),
           ),
           IconButton(
             icon: const Icon(Icons.keyboard_outlined, color: Colors.white),
-            tooltip: 'إدخال يدوي',
+            tooltip: AppStrings.t('إدخال يدوي', 'Manual Input'),
             onPressed: _manualInputPrompt,
           ),
         ],
@@ -138,6 +209,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
         children: [
           MobileScanner(
             controller: _controller,
+            fit: BoxFit.cover,
             onDetect: _onDetect,
             errorBuilder: (context, error) {
               return Center(
@@ -149,14 +221,17 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
                       const Icon(Icons.camera_alt_outlined, size: 64, color: Colors.white54),
                       const SizedBox(height: 16),
                       Text(
-                        'تعذر تشغيل الكاميرا.\nيرجى منح إذن استخدام الكاميرا من إعدادات الهاتف.',
+                        AppStrings.t(
+                          'تعذر تشغيل الكاميرا.\nيرجى منح إذن استخدام الكاميرا من إعدادات الهاتف.',
+                          'Could not start camera.\nPlease grant camera permission in phone settings.',
+                        ),
                         textAlign: TextAlign.center,
                         style: GoogleFonts.cairo(color: Colors.white70, fontSize: 14),
                       ),
                       const SizedBox(height: 20),
                       ElevatedButton.icon(
                         icon: const Icon(Icons.edit, color: Colors.white),
-                        label: Text('إدخال الرمز يدوياً', style: GoogleFonts.cairo(color: Colors.white)),
+                        label: Text(AppStrings.t('إدخال الرمز يدوياً', 'Enter Code Manually'), style: GoogleFonts.cairo(color: Colors.white)),
                         style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
                         onPressed: _manualInputPrompt,
                       ),
@@ -169,11 +244,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
 
           // Scan Overlay Window
           IgnorePointer(
-            child: Container(
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.black38, width: 2),
-              ),
-              child: Column(
+            child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Container(
@@ -192,7 +263,10 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      'وجّه الكاميرا نحو باركود الشحنة أو رمز QR',
+                      AppStrings.t(
+                        'وجّه الكاميرا نحو باركود الشحنة أو رمز QR',
+                        'Point the camera at the shipment barcode or QR code',
+                      ),
                       style: GoogleFonts.cairo(
                         color: Colors.white,
                         fontSize: 13,
@@ -202,8 +276,101 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
                   ),
                 ],
               ),
-            ),
           ),
+
+          if (_isContinuous) ...[
+            if (_lastStatus != null)
+              Positioned(
+                top: 16,
+                left: 16,
+                right: 16,
+                child: Material(
+                  color: Colors.transparent,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: (_lastStatus!.ok ? Colors.green.shade700 : Colors.red.shade700).withOpacity(0.92),
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.3),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          _lastStatus!.ok ? Icons.check_circle_outline : Icons.error_outline,
+                          color: Colors.white,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            _lastStatus!.message,
+                            style: GoogleFonts.cairo(
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            Positioned(
+              bottom: 24,
+              left: 20,
+              right: 20,
+              child: SafeArea(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_remaining != null)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.7),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          AppStrings.t('المتبقي: $_remaining', 'Remaining: $_remaining'),
+                          style: GoogleFonts.cairo(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.check, color: Colors.white),
+                        label: Text(
+                          AppStrings.t('تم / إغلاق', 'Done / Close'),
+                          style: GoogleFonts.cairo(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

@@ -124,7 +124,15 @@ class FakeOperationsRepository extends OperationsRepository {
   @override
   Future<Map<String, dynamic>> deliverToCustomer({
     required String trackingNumber,
+    String? deliveryCode,
     bool codCollected = false,
+    String? collectionMethod,
+    int? bankJournalId,
+    String? bankTransferReference,
+    String? bankTransferReceiptBase64,
+    String? bankTransferReceiptFilename,
+    String? deliveryPhotoBase64,
+    String? deliveryPhotoFilename,
     String? notes,
   }) async {
     deliveredCalled = true;
@@ -486,8 +494,12 @@ void main() {
     test('calculates quote and updates pricingQuote in state', () async {
       await cubit.initialize();
       cubit.setPackageSpecs(weight: 5.5, pieces: 3);
-      cubit.setFinancials(val: 200.0, payer: 'sender');
+      cubit.setFinancials(val: 200.0, payer: 'sender', paymentMethod: 'prepaid');
 
+      await cubit.calculateQuote();
+      expect(fakeShippingRepo.lastEstimatedPayload?['payment_method'], 'prepaid');
+
+      cubit.setFinancials(val: 200.0, payer: 'sender', paymentMethod: 'cod');
       await cubit.calculateQuote();
 
       expect(cubit.state.pricingQuote, isNotNull);

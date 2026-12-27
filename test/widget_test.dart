@@ -316,8 +316,12 @@ void main() {
       'name': 'SHP-2611-00007',
       'has_pickup_photo': true,
     };
-    final shipmentFallback = ShipmentModel.fromJson(payloadFallback);
-    expect(shipmentFallback.hasPickupPhoto, true);
-    expect(shipmentFallback.pickupProof?.photoUrl, '/api/v1/ops/shipments/7/pickup-photo');
+    final opsShipmentFallback = ShipmentModel.fromJson(payloadFallback, isOps: true);
+    expect(opsShipmentFallback.hasPickupPhoto, true);
+    expect(opsShipmentFallback.pickupProof?.photoUrl, '/api/v1/ops/shipments/7/pickup-photo');
+
+    final storeShipmentFallback = ShipmentModel.fromJson(payloadFallback, isOps: false);
+    expect(storeShipmentFallback.hasPickupPhoto, true);
+    expect(storeShipmentFallback.pickupProof?.photoUrl, '/api/v1/store/shipments/SHP-2611-00007/pickup-photo');
   });
 }

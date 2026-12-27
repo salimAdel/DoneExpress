@@ -8,6 +8,7 @@ import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../../data/models/branch_model.dart';
 import '../../../../data/models/pickup_point_model.dart';
+import '../../../shared/widgets/branch_search_picker.dart';
 import '../view_models/addresses_view_model.dart';
 
 class AddressesView extends StatefulWidget {
@@ -56,10 +57,22 @@ class _AddressesViewState extends State<AddressesView> {
               onRefresh: () => vm.loadAddresses(),
               color: AppColors.primary,
               child: vm.addresses.isEmpty
-                  ? Center(
-                      child: Text('لا توجد عناوين مسجلة', style: GoogleFonts.cairo(color: Colors.grey)),
+                  ? LayoutBuilder(
+                      builder: (context, constraints) => SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                          child: Center(
+                            child: Text(
+                              AppStrings.t('لا توجد عناوين مسجلة', 'No saved addresses'),
+                              style: GoogleFonts.cairo(color: Colors.grey),
+                            ),
+                          ),
+                        ),
+                      ),
                     )
                   : ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.all(18),
                       itemCount: vm.addresses.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 12),
@@ -88,7 +101,7 @@ class _AddressesViewState extends State<AddressesView> {
                                         borderRadius: BorderRadius.circular(12),
                                       ),
                                       child: Text(
-                                        'العنوان الافتراضي',
+                                        AppStrings.defaultAddress,
                                         style: GoogleFonts.cairo(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.primary),
                                       ),
                                     ),
@@ -107,7 +120,7 @@ class _AddressesViewState extends State<AddressesView> {
                               ],
                               if (addr.phone != null)
                                 Text(
-                                  'الهاتف: ${addr.phone}',
+                                  '${AppStrings.t('الهاتف:', 'Phone:')} ${addr.phone}',
                                   style: GoogleFonts.cairo(
                                     fontSize: 11,
                                     color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
@@ -119,7 +132,7 @@ class _AddressesViewState extends State<AddressesView> {
                                 child: TextButton.icon(
                                   onPressed: () => vm.deleteAddress(addr.id),
                                   icon: const Icon(Icons.delete_outline, size: 16, color: AppColors.error),
-                                  label: Text('حذف', style: GoogleFonts.cairo(fontSize: 12, color: AppColors.error)),
+                                  label: Text(AppStrings.t('حذف', 'Delete'), style: GoogleFonts.cairo(fontSize: 12, color: AppColors.error)),
                                 ),
                               ),
                             ],
@@ -197,31 +210,21 @@ class _AddAddressSheetState extends State<_AddAddressSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('إضافة عنوان متجر جديد', style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold)),
+            Text(AppStrings.t('إضافة عنوان متجر جديد', 'Add New Store Address'), style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold)),
             const SizedBox(height: 16),
-            AppTextField(controller: _nameCtrl, label: 'اسم العنوان / الفرع', hint: 'الفرع الرئيسي'),
+            AppTextField(controller: _nameCtrl, label: AppStrings.t('اسم العنوان / الفرع', 'Address / Branch Name'), hint: AppStrings.t('الفرع الرئيسي', 'Main Branch')),
             const SizedBox(height: 12),
-            AppTextField(controller: _phoneCtrl, label: 'رقم الهاتف', hint: '0501234567', keyboardType: TextInputType.phone),
+            AppTextField(controller: _phoneCtrl, label: AppStrings.t('رقم الهاتف', 'Phone Number'), hint: '0501234567', keyboardType: TextInputType.phone),
             const SizedBox(height: 12),
-            AppTextField(controller: _cityCtrl, label: 'المدينة', hint: 'الرياض'),
+            AppTextField(controller: _cityCtrl, label: AppStrings.t('المدينة', 'City'), hint: AppStrings.t('الرياض', 'Riyadh')),
             const SizedBox(height: 12),
-            AppTextField(controller: _streetCtrl, label: 'تفاصيل الشارع / الحي', hint: 'حي النرجس'),
+            AppTextField(controller: _streetCtrl, label: AppStrings.t('تفاصيل الشارع / الحي', 'Street / District'), hint: AppStrings.t('حي النرجس', 'Al Narjis')),
             const SizedBox(height: 12),
-            DropdownButtonFormField<int>(
-              value: _selectedBranchId,
-              decoration: InputDecoration(
-                labelText: 'الفرع *',
-                labelStyle: GoogleFonts.cairo(fontSize: 13),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              ),
-              items: branchList
-                  .map((b) => DropdownMenuItem<int>(
-                        value: b.id,
-                        child: Text(b.name, style: GoogleFonts.cairo(fontSize: 14)),
-                      ))
-                  .toList(),
-              onChanged: _onBranchChanged,
+            BranchSearchField(
+              label: AppStrings.t('الفرع *', 'Branch *'),
+              branches: branchList,
+              selectedBranchId: _selectedBranchId,
+              onSelected: (b) => _onBranchChanged(b?.id),
             ),
             if (_selectedBranchId != null) ...[
               const SizedBox(height: 12),
@@ -234,7 +237,7 @@ class _AddAddressSheetState extends State<_AddAddressSheet> {
                 DropdownButtonFormField<int?>(
                   value: _selectedPickupPointId,
                   decoration: InputDecoration(
-                    labelText: 'نقطة الاستلام (اختياري)',
+                    labelText: AppStrings.t('نقطة الاستلام (اختياري)', 'Pickup Point (Optional)'),
                     labelStyle: GoogleFonts.cairo(fontSize: 13),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -242,7 +245,7 @@ class _AddAddressSheetState extends State<_AddAddressSheet> {
                   items: [
                     DropdownMenuItem<int?>(
                       value: null,
-                      child: Text('بدون نقطة استلام', style: GoogleFonts.cairo(fontSize: 14, color: Colors.grey)),
+                      child: Text(AppStrings.t('بدون نقطة استلام', 'No Pickup Point'), style: GoogleFonts.cairo(fontSize: 14, color: Colors.grey)),
                     ),
                     ..._pickupPoints.map((p) => DropdownMenuItem<int?>(
                           value: p.id,
@@ -254,7 +257,7 @@ class _AddAddressSheetState extends State<_AddAddressSheet> {
             ],
             const SizedBox(height: 20),
             AppButton(
-              text: 'حفظ العنوان',
+              text: AppStrings.t('حفظ العنوان', 'Save Address'),
               isLoading: _isSubmitting,
               onPressed: _isSubmitting
                   ? null
@@ -262,7 +265,7 @@ class _AddAddressSheetState extends State<_AddAddressSheet> {
                       if (_nameCtrl.text.trim().isEmpty) {
                         ScaffoldMessenger.of(widget.parentContext).showSnackBar(
                           SnackBar(
-                            content: Text('يرجى إدخال اسم العنوان', style: GoogleFonts.cairo()),
+                            content: Text(AppStrings.t('يرجى إدخال اسم العنوان', 'Please enter address name'), style: GoogleFonts.cairo()),
                             backgroundColor: AppColors.error,
                           ),
                         );
@@ -271,7 +274,7 @@ class _AddAddressSheetState extends State<_AddAddressSheet> {
                       if (_selectedBranchId == null) {
                         ScaffoldMessenger.of(widget.parentContext).showSnackBar(
                           SnackBar(
-                            content: Text('يرجى اختيار الفرع', style: GoogleFonts.cairo()),
+                            content: Text(AppStrings.t('يرجى اختيار الفرع', 'Please select a branch'), style: GoogleFonts.cairo()),
                             backgroundColor: AppColors.error,
                           ),
                         );
@@ -294,7 +297,7 @@ class _AddAddressSheetState extends State<_AddAddressSheet> {
                         if (widget.parentContext.mounted) {
                           ScaffoldMessenger.of(widget.parentContext).showSnackBar(
                             SnackBar(
-                              content: Text('تمت إضافة العنوان بنجاح', style: GoogleFonts.cairo()),
+                              content: Text(AppStrings.t('تمت إضافة العنوان بنجاح', 'Address added successfully'), style: GoogleFonts.cairo()),
                               backgroundColor: AppColors.success,
                             ),
                           );
@@ -303,7 +306,7 @@ class _AddAddressSheetState extends State<_AddAddressSheet> {
                         ScaffoldMessenger.of(widget.parentContext).showSnackBar(
                           SnackBar(
                             content: Text(
-                              vm.errorMessage ?? 'تعذر إضافة العنوان، يرجى المحاولة مرة أخرى',
+                              vm.errorMessage ?? AppStrings.t('تعذر إضافة العنوان، يرجى المحاولة مرة أخرى', 'Failed to add address, please try again'),
                               style: GoogleFonts.cairo(),
                             ),
                             backgroundColor: AppColors.error,

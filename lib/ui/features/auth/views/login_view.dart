@@ -6,8 +6,8 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_text_field.dart';
+import '../../../shared/widgets/exit_confirmation_dialog.dart';
 import '../view_models/auth_view_model.dart';
-import '../../settings/view_models/settings_view_model.dart';
 
 class LoginView extends StatefulWidget {
   const LoginView({super.key});
@@ -39,11 +39,7 @@ class _LoginViewState extends State<LoginView> {
     );
 
     if (success && mounted) {
-      if (authVm.user?.isEmployee == true) {
-        context.go('/ops/hub');
-      } else {
-        context.go('/dashboard');
-      }
+      context.go(authVm.homeRoute);
     }
   }
 
@@ -51,9 +47,14 @@ class _LoginViewState extends State<LoginView> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final authVm = context.watch<AuthViewModel>();
-    final settingsVm = context.watch<SettingsViewModel>();
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        await AppExitConfirmation.confirmAndExit(context);
+      },
+      child: Scaffold(
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -139,10 +140,11 @@ class _LoginViewState extends State<LoginView> {
                     AppTextField(
                       controller: _loginController,
                       label: AppStrings.username,
-                      hint: 'admin / متجر الشحن',
+                      hint: AppStrings.t('admin / متجر الشحن', 'admin / store@example.com'),
                       prefixIcon: Icons.person_outline,
-                      validator: (val) =>
-                          (val == null || val.trim().isEmpty) ? 'يرجى إدخال اسم المستخدم' : null,
+                      validator: (val) => (val == null || val.trim().isEmpty)
+                          ? AppStrings.t('يرجى إدخال اسم المستخدم', 'Please enter username')
+                          : null,
                     ),
                     const SizedBox(height: 16),
 
@@ -161,8 +163,9 @@ class _LoginViewState extends State<LoginView> {
                         ),
                         onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                       ),
-                      validator: (val) =>
-                          (val == null || val.trim().isEmpty) ? 'يرجى إدخال كلمة المرور' : null,
+                      validator: (val) => (val == null || val.trim().isEmpty)
+                          ? AppStrings.t('يرجى إدخال كلمة المرور', 'Please enter password')
+                          : null,
                     ),
                     const SizedBox(height: 28),
 
@@ -173,20 +176,42 @@ class _LoginViewState extends State<LoginView> {
                       onPressed: _submit,
                       height: 50,
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
 
-                    // Server Config Dialog Trigger
-                    Center(
-                      child: TextButton.icon(
-                        onPressed: () => _showServerConfigDialog(context, settingsVm),
-                        icon: const Icon(Icons.dns_outlined, size: 16),
-                        label: Text(
-                          'تخصيص الخادم: ${settingsVm.baseUrl}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.w600),
+                    // Divider
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Divider(
+                            color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+                          ),
                         ),
-                      ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Text(
+                            AppStrings.t('أو', 'OR'),
+                            style: GoogleFonts.cairo(
+                              fontSize: 12,
+                              color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Divider(
+                            color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Sign Up Button
+                    AppButton(
+                      text: AppStrings.t('إنشاء حساب جديد (اشتراك)', 'Create New Account (Sign Up)'),
+                      icon: Icons.person_add_alt_1_outlined,
+                      isOutlined: true,
+                      onPressed: authVm.isLoading ? null : () => context.push('/signup'),
+                      height: 50,
                     ),
                   ],
                 ),
@@ -195,33 +220,8 @@ class _LoginViewState extends State<LoginView> {
           ),
         ),
       ),
-    );
-  }
-
-  void _showServerConfigDialog(BuildContext context, SettingsViewModel settingsVm) {
-    final controller = TextEditingController(text: settingsVm.baseUrl);
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('عنوان خادم Odoo Backend', style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold)),
-        content: SingleChildScrollView(
-          child: TextField(
-            controller: controller,
-            decoration: const InputDecoration(hintText: 'https://ship.doneexpress.com'),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-          ElevatedButton(
-            onPressed: () {
-              settingsVm.updateBaseUrl(controller.text);
-              Navigator.pop(ctx);
-            },
-            child: const Text('حفظ'),
-          ),
-        ],
       ),
-    ).whenComplete(() => controller.dispose());
+    );
   }
 }
 

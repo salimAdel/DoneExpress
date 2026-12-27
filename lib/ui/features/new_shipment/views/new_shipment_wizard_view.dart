@@ -6,11 +6,11 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_button.dart';
+import '../../../shared/widgets/branch_search_picker.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../view_models/new_shipment_view_model.dart';
 import '../../shipments/cubits/shipments_cubit.dart';
 import '../../dashboard/cubits/dashboard_cubit.dart';
-import '../../../../data/models/branch_model.dart';
 import '../../../../data/models/pickup_point_model.dart';
 import '../../../../data/models/package_type_model.dart';
 
@@ -34,7 +34,6 @@ class _NewShipmentWizardViewState extends State<NewShipmentWizardView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final vm = context.read<NewShipmentViewModel>();
       vm.initialize();
-      vm.loadAvailableForConsolidation();
     });
   }
 
@@ -66,7 +65,7 @@ class _NewShipmentWizardViewState extends State<NewShipmentWizardView> {
           : (vm.createdShipment?.name ?? 'DN-NEW');
       _showSuccessDialog(trackingNum);
     } else {
-      final msg = vm.errorMessage ?? 'فشل في إنشاء الشحنة، يرجى التأكد من صحة البيانات';
+      final msg = vm.errorMessage ?? AppStrings.t('فشل في إنشاء الشحنة، يرجى التأكد من صحة البيانات', 'Failed to create shipment, please check your details');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Row(
@@ -102,17 +101,17 @@ class _NewShipmentWizardViewState extends State<NewShipmentWizardView> {
             const Icon(Icons.check_circle_rounded, color: AppColors.success, size: 64),
             const SizedBox(height: 16),
             Text(
-              'تم إنشاء الشحنة بنجاح!',
+              AppStrings.t('تم إنشاء الشحنة بنجاح!', 'Shipment Created Successfully!'),
               style: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
             Text(
-              'رقم البوليصة: $trackingNumber',
+              '${AppStrings.t('رقم البوليصة:', 'Waybill:')} $trackingNumber',
               style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.primary),
             ),
             const SizedBox(height: 20),
             AppButton(
-              text: 'العودة لسجل الشحنات',
+              text: AppStrings.t('العودة لسجل الشحنات', 'Back to Shipments'),
               onPressed: () {
                 Navigator.pop(ctx);
                 context.read<NewShipmentViewModel>().reset();
@@ -133,16 +132,6 @@ class _NewShipmentWizardViewState extends State<NewShipmentWizardView> {
     return Scaffold(
       appBar: AppBar(
         title: Text('إصدار شحنة جديدة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
-        actions: [
-          TextButton.icon(
-            onPressed: () => context.push('/shipments/import'),
-            icon: const Icon(Icons.move_to_inbox_outlined, size: 18),
-            label: Text(
-              'شحنة استيراد',
-              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
       ),
       body: vm.isLoading && vm.allowedBranches == null
           ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
@@ -385,21 +374,12 @@ class _NewShipmentWizardViewState extends State<NewShipmentWizardView> {
             children: [
               Text('فرع الوجهة (المحافظة / المدينة)', style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
-              DropdownButtonFormField<BranchModel>(
-                value: currentDest,
-                isExpanded: true,
-                hint: Text(
-                  vm.isLoading ? 'جاري التحميل...' : 'اختر فرع الوجهة',
-                  style: GoogleFonts.cairo(fontSize: 13, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext),
-                ),
-                decoration: const InputDecoration(contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12)),
-                items: destinations
-                    .map((b) => DropdownMenuItem(
-                          value: b,
-                          child: Text(b.name, style: GoogleFonts.cairo(fontSize: 13)),
-                        ))
-                    .toList(),
-                onChanged: (val) {
+              BranchSearchField(
+                label: 'فرع الوجهة',
+                branches: destinations,
+                selectedBranchId: currentDest?.id,
+                hint: vm.isLoading ? 'جاري التحميل...' : 'اختر فرع الوجهة',
+                onSelected: (val) {
                   if (val != null) vm.setDestination(val);
                 },
               ),
@@ -427,39 +407,6 @@ class _NewShipmentWizardViewState extends State<NewShipmentWizardView> {
             ],
           ),
         ),
-        if (vm.state.isLoadingConsolidated) ...[
-          const SizedBox(height: 16),
-          const Center(child: CircularProgressIndicator()),
-        ] else if (vm.state.availableConsolidatedShipments.isNotEmpty) ...[
-          const SizedBox(height: 20),
-          Text(
-            'شحنات متاحة للتجميع (اختياري)',
-            style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          AppCard(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Column(
-              children: vm.state.availableConsolidatedShipments.map((s) {
-                final isSelected = vm.state.selectedConsolidatedIds.contains(s.id);
-                return CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: isSelected,
-                  activeColor: AppColors.primary,
-                  title: Text(
-                    s.trackingNumber.isNotEmpty ? s.trackingNumber : s.name,
-                    style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    '${s.originBranch?.name ?? '-'} • ${s.statusLabel}',
-                    style: GoogleFonts.cairo(fontSize: 11, color: Colors.grey),
-                  ),
-                  onChanged: (_) => vm.toggleConsolidatedShipment(s.id),
-                );
-              }).toList(),
-            ),
-          ),
-        ],
       ],
     );
   }
@@ -631,24 +578,110 @@ class _NewShipmentWizardViewState extends State<NewShipmentWizardView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('طريقة سداد تكلفة الشحن', style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold)),
+              Text(
+                AppStrings.t('طريقة دفع قيمة البضاعة', 'Goods Payment Method'),
+                style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+              ),
               const SizedBox(height: 10),
               Row(
                 children: [
                   Expanded(
                     child: ChoiceChip(
-                      label: const Text('على المستلم (COD)'),
+                      label: SizedBox(
+                        width: double.infinity,
+                        child: Text(
+                          AppStrings.t('مدفوعة مسبقاً (Prepaid)', 'Prepaid'),
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.cairo(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: vm.paymentMethod == 'prepaid'
+                                ? Colors.white
+                                : (isDark ? AppColors.darkText : AppColors.lightText),
+                          ),
+                        ),
+                      ),
+                      selected: vm.paymentMethod == 'prepaid',
+                      selectedColor: AppColors.primary,
+                      checkmarkColor: Colors.white,
+                      onSelected: (_) => vm.setFinancials(paymentMethod: 'prepaid'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ChoiceChip(
+                      label: SizedBox(
+                        width: double.infinity,
+                        child: Text(
+                          AppStrings.t('دفع عند الاستلام (COD)', 'Cash on Delivery (COD)'),
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.cairo(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: vm.paymentMethod == 'cod'
+                                ? Colors.white
+                                : (isDark ? AppColors.darkText : AppColors.lightText),
+                          ),
+                        ),
+                      ),
+                      selected: vm.paymentMethod == 'cod',
+                      selectedColor: AppColors.primary,
+                      checkmarkColor: Colors.white,
+                      onSelected: (_) => vm.setFinancials(paymentMethod: 'cod'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text(
+                AppStrings.t('طريقة سداد تكلفة الشحن', 'Shipping Cost Payer'),
+                style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: ChoiceChip(
+                      label: SizedBox(
+                        width: double.infinity,
+                        child: Text(
+                          AppStrings.t('على المستلم', 'Receiver'),
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.cairo(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: vm.shippingCostPayer == 'receiver'
+                                ? Colors.white
+                                : (isDark ? AppColors.darkText : AppColors.lightText),
+                          ),
+                        ),
+                      ),
                       selected: vm.shippingCostPayer == 'receiver',
                       selectedColor: AppColors.primary,
+                      checkmarkColor: Colors.white,
                       onSelected: (_) => vm.setFinancials(payer: 'receiver'),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: ChoiceChip(
-                      label: const Text('على المتجر (المرسل)'),
+                      label: SizedBox(
+                        width: double.infinity,
+                        child: Text(
+                          AppStrings.t('على المتجر (المرسل)', 'Sender / Store'),
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.cairo(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: vm.shippingCostPayer == 'sender'
+                                ? Colors.white
+                                : (isDark ? AppColors.darkText : AppColors.lightText),
+                          ),
+                        ),
+                      ),
                       selected: vm.shippingCostPayer == 'sender',
                       selectedColor: AppColors.primary,
+                      checkmarkColor: Colors.white,
                       onSelected: (_) => vm.setFinancials(payer: 'sender'),
                     ),
                   ),
@@ -657,7 +690,9 @@ class _NewShipmentWizardViewState extends State<NewShipmentWizardView> {
               const SizedBox(height: 16),
               AppTextField(
                 controller: _packageValueController,
-                label: 'قيمة السلعة المراد تحصيلها من العميل (SAR)',
+                label: vm.paymentMethod == 'cod'
+                    ? AppStrings.t('قيمة البضاعة المطلوب تحصيلها (COD) (SAR)', 'Goods Value to Collect (COD) (SAR)')
+                    : AppStrings.t('قيمة البضاعة المصرح بها (لن تُحصّل كـ COD) (SAR)', 'Declared Goods Value (Not Collected) (SAR)'),
                 keyboardType: TextInputType.number,
                 prefixIcon: Icons.attach_money_rounded,
                 onChanged: (val) {
@@ -668,15 +703,19 @@ class _NewShipmentWizardViewState extends State<NewShipmentWizardView> {
               const Divider(height: 28),
 
               // Quote Breakdown Card
-              Text('ملخص التكلفة المعتمد:', style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
+              Text(AppStrings.t('ملخص التكلفة المعتمد:', 'Approved Cost Summary:'), style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
               const SizedBox(height: 10),
-              _buildPriceRow('أجرة الشحن الأساسية:', '${quote?.basePrice ?? 49} ${AppStrings.sar}', isDark),
+              _buildPriceRow(AppStrings.t('أجرة الشحن الأساسية:', 'Base Shipping Fee:'), '${quote?.basePrice ?? 49} ${AppStrings.sar}', isDark),
               const SizedBox(height: 6),
               if ((quote?.extraWeightFee ?? 0) > 0) ...[
-                _buildPriceRow('رسوم الوزن الإضافي:', '${quote!.extraWeightFee} ${AppStrings.sar}', isDark),
+                _buildPriceRow(AppStrings.t('رسوم الوزن الإضافي:', 'Extra Weight Fee:'), '${quote!.extraWeightFee} ${AppStrings.sar}', isDark),
                 const SizedBox(height: 6),
               ],
-              _buildPriceRow('المبلغ الإجمالي للشحن:', '${quote?.totalPrice ?? 49} ${AppStrings.sar}', isDark, isBold: true),
+              if ((quote?.codFee ?? 0) > 0) ...[
+                _buildPriceRow(AppStrings.t('رسوم خدمة الـ COD:', 'COD Service Fee:'), '${quote!.codFee.toStringAsFixed(2)} ${AppStrings.sar}', isDark),
+                const SizedBox(height: 6),
+              ],
+              _buildPriceRow(AppStrings.t('المبلغ الإجمالي للشحن:', 'Total Shipping Cost:'), '${quote?.totalPrice ?? 49} ${AppStrings.sar}', isDark, isBold: true),
             ],
           ),
         ),

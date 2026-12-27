@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:video_player/video_player.dart';
+import '../../../../core/services/notification_service.dart';
 import '../../auth/cubits/auth_cubit.dart';
 
 class SplashVideoView extends StatefulWidget {
@@ -22,6 +23,12 @@ class _SplashVideoViewState extends State<SplashVideoView> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (NotificationService().hasPendingPayload) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _proceed();
+      });
+      return;
+    }
     if (_controller == null) {
       _initVideo();
     }
@@ -91,7 +98,12 @@ class _SplashVideoViewState extends State<SplashVideoView> {
 
     final authCubit = context.read<AuthCubit>();
     if (authCubit.state.isAuthenticated) {
-      context.go(authCubit.state.isEmployee ? '/ops/hub' : '/dashboard');
+      context.go(authCubit.state.homeRoute);
+      if (NotificationService().hasPendingPayload) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          NotificationService().consumePendingNotification();
+        });
+      }
     } else {
       context.go('/login');
     }

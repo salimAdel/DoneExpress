@@ -38,11 +38,15 @@ class BranchModel {
 
 class AllowedBranchesModel {
   final BranchModel? defaultOrigin;
+  final int? defaultImportOriginId;
+  final BranchModel? defaultImportOrigin;
   final List<BranchModel> allowedDestinations;
   final List<BranchModel> allowedOrigins;
 
   AllowedBranchesModel({
     this.defaultOrigin,
+    this.defaultImportOriginId,
+    this.defaultImportOrigin,
     required this.allowedDestinations,
     this.allowedOrigins = const [],
   });
@@ -65,14 +69,26 @@ class AllowedBranchesModel {
     }
 
     BranchModel? origin;
-    if (json['default_origin_branch'] != null && json['default_origin_branch'] is Map<String, dynamic>) {
-      origin = BranchModel.fromJson(json['default_origin_branch']);
+    if (json['default_origin_branch'] != null && json['default_origin_branch'] is Map) {
+      origin = BranchModel.fromJson(Map<String, dynamic>.from(json['default_origin_branch']));
     } else if (rawOrigins.isNotEmpty && rawOrigins.first is Map) {
       origin = BranchModel.fromJson(Map<String, dynamic>.from(rawOrigins.first));
     }
 
+    final importOriginId = json['default_import_origin'] is int
+        ? json['default_import_origin'] as int
+        : int.tryParse(json['default_import_origin']?.toString() ?? '');
+    BranchModel? importOriginBranch;
+    if (json['default_import_origin_branch'] is Map) {
+      importOriginBranch = BranchModel.fromJson(
+        Map<String, dynamic>.from(json['default_import_origin_branch']),
+      );
+    }
+
     return AllowedBranchesModel(
       defaultOrigin: origin,
+      defaultImportOriginId: importOriginBranch?.id ?? importOriginId,
+      defaultImportOrigin: importOriginBranch,
       allowedDestinations: rawDests
           .whereType<Map>()
           .map((item) => BranchModel.fromJson(Map<String, dynamic>.from(item)))
@@ -86,6 +102,8 @@ class AllowedBranchesModel {
 
   Map<String, dynamic> toJson() => {
     'default_origin_branch': defaultOrigin?.toJson(),
+    'default_import_origin': defaultImportOriginId,
+    'default_import_origin_branch': defaultImportOrigin?.toJson(),
     'destinations': allowedDestinations.map((b) => b.toJson()).toList(),
     'origins': allowedOrigins.map((b) => b.toJson()).toList(),
   };

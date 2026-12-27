@@ -92,13 +92,23 @@ class TripsCubit extends Cubit<TripsState> {
     loadTrips();
   }
 
+  int _tripDetailsSeq = 0;
+
   Future<void> loadTripDetails(int tripId) async {
-    emit(state.copyWith(isLoading: true, clearError: true));
+    final seq = ++_tripDetailsSeq;
+    final switchingTrip = state.currentTrip != null && state.currentTrip!.id != tripId;
+    emit(state.copyWith(
+      isLoading: true,
+      clearError: true,
+      clearCurrentTrip: switchingTrip,
+    ));
 
     try {
       final trip = await _repository.getTripDetails(tripId);
+      if (seq != _tripDetailsSeq) return;
       emit(state.copyWith(currentTrip: trip, isLoading: false, clearError: true));
     } catch (e) {
+      if (seq != _tripDetailsSeq) return;
       emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
     }
   }

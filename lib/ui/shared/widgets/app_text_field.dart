@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 
 class AppTextField extends StatelessWidget {
@@ -11,6 +13,8 @@ class AppTextField extends StatelessWidget {
   final Widget? suffixIcon;
   final bool obscureText;
   final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final List<TextInputFormatter>? inputFormatters;
   final String? Function(String?)? validator;
   final void Function(String)? onChanged;
   final void Function(String)? onSubmitted;
@@ -27,6 +31,8 @@ class AppTextField extends StatelessWidget {
     this.suffixIcon,
     this.obscureText = false,
     this.keyboardType,
+    this.textInputAction,
+    this.inputFormatters,
     this.validator,
     this.onChanged,
     this.onSubmitted,
@@ -46,8 +52,8 @@ class AppTextField extends StatelessWidget {
           Text(
             label!,
             style: GoogleFonts.cairo(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
               color: isDark ? const Color(0xFFE2E8F0) : const Color(0xFF334155),
             ),
           ),
@@ -57,6 +63,8 @@ class AppTextField extends StatelessWidget {
           controller: controller,
           obscureText: obscureText,
           keyboardType: keyboardType,
+          textInputAction: textInputAction,
+          inputFormatters: inputFormatters,
           validator: validator,
           onChanged: onChanged,
           onFieldSubmitted: onSubmitted,
@@ -65,7 +73,7 @@ class AppTextField extends StatelessWidget {
           style: GoogleFonts.cairo(
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            color: isDark ? Colors.white : const Color(0xFF0F172A),
+            color: isDark ? AppColors.darkText : AppColors.lightText,
           ),
           decoration: InputDecoration(
             hintText: hint,
@@ -78,7 +86,7 @@ class AppTextField extends StatelessWidget {
                     ? IconButton(
                         icon: Icon(prefixIcon, size: 20),
                         color: AppColors.primary,
-                        tooltip: 'مسح الكاميرا / الباركود',
+                        tooltip: AppStrings.t('مسح الكاميرا / الباركود', 'Scan Barcode / QR'),
                         onPressed: onPrefixIconTap,
                       )
                     : Icon(
@@ -89,23 +97,27 @@ class AppTextField extends StatelessWidget {
                 : null,
             suffixIcon: suffixIcon,
             filled: true,
-            fillColor: isDark ? const Color(0xFF0D121F) : const Color(0xFFF1F5F9),
+            fillColor: isDark ? AppColors.darkInputFill : AppColors.lightInputFill,
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(14),
               borderSide: BorderSide(
                 color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
               ),
             ),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(14),
               borderSide: BorderSide(
                 color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
               ),
             ),
             focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(14),
               borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+            ),
+            errorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.error, width: 1.2),
             ),
           ),
         ),
@@ -113,4 +125,3 @@ class AppTextField extends StatelessWidget {
     );
   }
 }
-

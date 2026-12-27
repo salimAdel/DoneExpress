@@ -10,6 +10,7 @@ import '../../../../data/models/pickup_point_model.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_text_field.dart';
+import '../../../shared/widgets/branch_search_picker.dart';
 import '../../auth/cubits/auth_cubit.dart';
 import '../../dashboard/cubits/dashboard_cubit.dart';
 import '../../shipments/cubits/shipments_cubit.dart';
@@ -37,10 +38,11 @@ class _ImportShipmentWizardViewState extends State<ImportShipmentWizardView> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       final cubit = context.read<ImportShipmentCubit>();
       final user = context.read<AuthCubit>().state.user;
-      cubit.initialize();
+      await cubit.initialize();
+      if (!mounted) return;
       cubit.prefillReceiverFromUser(user);
       final state = cubit.state;
       _receiverNameController.text = state.receiverName;
@@ -110,7 +112,10 @@ class _ImportShipmentWizardViewState extends State<ImportShipmentWizardView> {
     } else {
       _showError(
         cubit.state.errorMessage ??
-            'فشل في إنشاء شحنة الاستيراد، يرجى التأكد من البيانات',
+            AppStrings.t(
+              'فشل في إنشاء شحنة الاستيراد، يرجى التأكد من البيانات',
+              'Failed to create import shipment, please check your details',
+            ),
       );
     }
   }
@@ -153,7 +158,7 @@ class _ImportShipmentWizardViewState extends State<ImportShipmentWizardView> {
               text: 'عرض تفاصيل الشحنة',
               onPressed: () {
                 Navigator.of(ctx).pop();
-                context.go('/shipments/${Uri.encodeComponent(trackingNumber)}');
+                context.pushReplacement('/shipment-details/${Uri.encodeComponent(trackingNumber)}');
               },
             ),
             const SizedBox(height: 10),
@@ -248,7 +253,9 @@ class _ImportShipmentWizardViewState extends State<ImportShipmentWizardView> {
                     ),
                   ),
                 ),
-                child: Row(
+                child: SafeArea(
+                  top: false,
+                  child: Row(
                   children: [
                     if (_currentStep > 0) ...[
                       Expanded(
@@ -273,8 +280,8 @@ class _ImportShipmentWizardViewState extends State<ImportShipmentWizardView> {
                         onPressed: () {
                           final cubit = context.read<ImportShipmentCubit>();
                           if (_currentStep == 0) {
-                            if (state.selectedOriginBranchId == null) {
-                              _showError('يرجى اختيار فرع الاستلام');
+                            if (state.selectedDestinationBranchId == null) {
+                              _showError('يرجى اختيار فرع الوجهة');
                               return;
                             }
                             if (state.selectedPickupPointId == null) {
@@ -321,6 +328,7 @@ class _ImportShipmentWizardViewState extends State<ImportShipmentWizardView> {
                       ),
                     ),
                   ],
+                ),
                 ),
               ),
             ],
@@ -422,133 +430,41 @@ class _ImportShipmentWizardViewState extends State<ImportShipmentWizardView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'فرع الاستلام (الأصل)',
-                style: GoogleFonts.cairo(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<int>(
-                value: state.branches.any(
-                        (b) => b.id == state.selectedOriginBranchId)
-                    ? state.selectedOriginBranchId
-                    : null,
-                decoration: InputDecoration(
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 12,
-                  ),
-                ),
-                hint: Text(
-                  'اختر فرع الاستلام',
-                  style: GoogleFonts.cairo(fontSize: 13),
-                ),
-                items: state.branches
-                    .map(
-                      (BranchModel b) => DropdownMenuItem<int>(
-                        value: b.id,
-                        child: Text(
-                          b.name,
-                          style: GoogleFonts.cairo(fontSize: 13),
-                        ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (val) => cubit.selectOriginBranch(val),
+              BranchSearchField(
+                label: 'فرع الوجهة *',
+                branches: state.destinationBranches,
+                selectedBranchId: state.selectedDestinationBranchId,
+                onSelected: (b) => cubit.selectDestinationBranch(b?.id),
               ),
               const SizedBox(height: 16),
-              Text(
-                'تصفية حسب فرع الوجهة (اختياري)',
-                style: GoogleFonts.cairo(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<int?>(
-                value: state.destinationBranches.any(
-                        (b) => b.id == state.selectedDestinationBranchId)
-                    ? state.selectedDestinationBranchId
-                    : null,
-                decoration: InputDecoration(
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 12,
-                  ),
-                ),
-                items: [
-                  DropdownMenuItem<int?>(
-                    value: null,
-                    child: Text(
-                      'جميع الفروع',
-                      style: GoogleFonts.cairo(fontSize: 13),
-                    ),
-                  ),
-                  ...state.destinationBranches.map(
-                    (BranchModel b) => DropdownMenuItem<int?>(
-                      value: b.id,
-                      child: Text(
-                        b.name,
-                        style: GoogleFonts.cairo(fontSize: 13),
-                      ),
-                    ),
-                  ),
-                ],
-                onChanged: (val) => cubit.selectDestinationBranch(val),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'نقطة الاستلام (في فرع آخر)',
-                style: GoogleFonts.cairo(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<int>(
-                value: validPoints.any(
-                        (p) => p.id == state.selectedPickupPointId)
-                    ? state.selectedPickupPointId
-                    : null,
-                decoration: InputDecoration(
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 12,
-                  ),
-                ),
-                hint: Text(
-                  validPoints.isEmpty
-                      ? 'لا توجد نقاط استلام متاحة'
-                      : 'اختر نقطة الاستلام',
-                  style: GoogleFonts.cairo(fontSize: 13),
-                ),
-                items: validPoints
-                    .map(
-                      (PickupPointModel p) => DropdownMenuItem<int>(
-                        value: p.id,
-                        child: Text(
-                          p.branchName != null && p.branchName!.isNotEmpty
-                              ? '${p.name} (${p.branchName})'
-                              : p.name,
-                          style: GoogleFonts.cairo(fontSize: 13),
-                        ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: validPoints.isEmpty
+              InkWell(
+                onTap: validPoints.isEmpty
                     ? null
-                    : (val) => cubit.selectPickupPoint(val),
+                    : () => _showPickupPointPicker(context, validPoints, state.selectedPickupPointId, cubit),
+                borderRadius: BorderRadius.circular(12),
+                child: InputDecorator(
+                  decoration: InputDecoration(
+                    labelText: 'نقطة الاستلام *',
+                    labelStyle: GoogleFonts.cairo(fontSize: 13),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    suffixIcon: const Icon(Icons.place_outlined, size: 18),
+                  ),
+                  child: Text(
+                    validPoints
+                            .where((p) => p.id == state.selectedPickupPointId)
+                            .map((p) => p.branchName != null && p.branchName!.isNotEmpty
+                                ? '${p.name} (${p.branchName})'
+                                : p.name)
+                            .firstOrNull ??
+                        (validPoints.isEmpty ? 'لا توجد نقاط استلام متاحة' : 'اختر نقطة الاستلام'),
+                    style: GoogleFonts.cairo(
+                      fontSize: 14,
+                      color: state.selectedPickupPointId != null ? null : Colors.grey,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ),
             ],
           ),
@@ -737,11 +653,14 @@ class _ImportShipmentWizardViewState extends State<ImportShipmentWizardView> {
                         style: GoogleFonts.cairo(
                           fontSize: 12,
                           fontWeight:
-                              isSelected ? FontWeight.bold : FontWeight.normal,
+                              isSelected ? FontWeight.bold : FontWeight.w600,
+                          color: isSelected
+                              ? AppColors.primary
+                              : (isDark ? AppColors.darkText : AppColors.lightText),
                         ),
                       ),
                       selected: isSelected,
-                      selectedColor: AppColors.primary.withOpacity(0.18),
+                      selectedColor: AppColors.primary.withValues(alpha: 0.18),
                       checkmarkColor: AppColors.primary,
                       onSelected: (_) => cubit.toggleHandlingAlert(id),
                     );
@@ -780,7 +699,17 @@ class _ImportShipmentWizardViewState extends State<ImportShipmentWizardView> {
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
-              _summaryRow('فرع الاستلام', originBranch?.name ?? '-'),
+              _summaryRow('فرع الانطلاق', originBranch?.name ?? '-'),
+              const Divider(height: 20),
+              _summaryRow(
+                'فرع الاستلام',
+                state.destinationBranches
+                        .where((b) => b.id == state.selectedDestinationBranchId)
+                        .firstOrNull
+                        ?.name ??
+                    pickupPoint?.branchName ??
+                    '-',
+              ),
               const Divider(height: 20),
               _summaryRow('نقطة الاستلام', pickupPoint?.name ?? '-'),
               const Divider(height: 20),
@@ -902,6 +831,83 @@ class _ImportShipmentWizardViewState extends State<ImportShipmentWizardView> {
           ),
         ),
       ],
+    );
+  }
+
+  void _showPickupPointPicker(
+    BuildContext context,
+    List<PickupPointModel> points,
+    int? selectedId,
+    ImportShipmentCubit cubit,
+  ) {
+    showModalBottomSheet(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        String query = '';
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final filtered = points.where((p) {
+              if (query.isEmpty) return true;
+              final q = query.toLowerCase();
+              return p.name.toLowerCase().contains(q) ||
+                  (p.branchName?.toLowerCase().contains(q) ?? false);
+            }).toList();
+
+            return Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+              child: Container(
+                height: MediaQuery.of(ctx).size.height * 0.65,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Theme.of(ctx).scaffoldBackgroundColor,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                ),
+                child: Column(
+                  children: [
+                    Text('اختر نقطة الاستلام', style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 12),
+                    TextField(
+                      decoration: InputDecoration(
+                        hintText: 'ابحث باسم نقطة الاستلام...',
+                        hintStyle: GoogleFonts.cairo(fontSize: 13),
+                        prefixIcon: const Icon(Icons.search),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      ),
+                      onChanged: (val) => setSheetState(() => query = val.trim()),
+                    ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: filtered.length,
+                        itemBuilder: (ctx, i) {
+                          final p = filtered[i];
+                          return ListTile(
+                            leading: const Icon(Icons.place_outlined, color: AppColors.primary),
+                            title: Text(p.name, style: GoogleFonts.cairo(fontWeight: FontWeight.w600)),
+                            subtitle: p.branchName != null && p.branchName!.isNotEmpty
+                                ? Text(p.branchName!, style: GoogleFonts.cairo(fontSize: 12))
+                                : null,
+                            selected: p.id == selectedId,
+                            onTap: () {
+                              cubit.selectPickupPoint(p.id);
+                              Navigator.pop(ctx);
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 }

@@ -65,7 +65,9 @@ class _DashboardViewState extends State<DashboardView> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            partner?.name.isNotEmpty == true ? partner!.name : (authVm.user?.name ?? 'متجر الشحن المعتمد'),
+                            partner?.name.isNotEmpty == true
+                                ? partner!.name
+                                : (authVm.user?.name ?? AppStrings.t('متجر الشحن المعتمد', 'Verified Shipping Store')),
                             style: GoogleFonts.cairo(
                               fontSize: 16,
                               fontWeight: FontWeight.w800,
@@ -85,7 +87,7 @@ class _DashboardViewState extends State<DashboardView> {
                               ),
                               const SizedBox(width: 6),
                               Text(
-                                partner?.branchName ?? 'الفرع الرئيسي',
+                                partner?.branchName ?? AppStrings.t('الفرع الرئيسي', 'Main Branch'),
                                 style: GoogleFonts.cairo(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
@@ -172,17 +174,7 @@ class _DashboardViewState extends State<DashboardView> {
                       title: AppStrings.newShipment,
                       icon: Icons.add_circle_outline,
                       color: AppColors.primary,
-                      onTap: () => context.go('/new-shipment'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _buildQuickActionButton(
-                      context,
-                      title: 'شحنة استيراد',
-                      icon: Icons.move_to_inbox_outlined,
-                      color: Colors.deepPurple,
-                      onTap: () => context.push('/shipments/import'),
+                      onTap: () => _showNewShipmentTypeSheet(context),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -248,7 +240,7 @@ class _DashboardViewState extends State<DashboardView> {
                         Icon(Icons.inbox_outlined, size: 40, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext),
                         const SizedBox(height: 8),
                         Text(
-                          'لا توجد شحنات حديثة',
+                          AppStrings.t('لا توجد شحنات حديثة', 'No recent shipments'),
                           style: GoogleFonts.cairo(color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext),
                         ),
                       ],
@@ -298,7 +290,7 @@ class _DashboardViewState extends State<DashboardView> {
                                       onPressed: () {
                                         Clipboard.setData(ClipboardData(text: item.trackingNumber));
                                         ScaffoldMessenger.of(context).showSnackBar(
-                                          const SnackBar(content: Text(AppStrings.copySuccess), duration: Duration(seconds: 1)),
+                                          SnackBar(content: Text(AppStrings.copySuccess), duration: const Duration(seconds: 1)),
                                         );
                                       },
                                     ),
@@ -314,7 +306,7 @@ class _DashboardViewState extends State<DashboardView> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
-                                item.receiver?.name ?? 'مستلم غير محدد',
+                                item.receiver?.name ?? AppStrings.t('مستلم غير محدد', 'Unspecified recipient'),
                                 style: GoogleFonts.cairo(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
@@ -339,6 +331,70 @@ class _DashboardViewState extends State<DashboardView> {
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  void _showNewShipmentTypeSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+        decoration: BoxDecoration(
+          color: Theme.of(ctx).scaffoldBackgroundColor,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              AppStrings.t('اختر نوع الشحنة', 'Select Shipment Type'),
+              style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: Color(0x1A2563EB),
+                child: Icon(Icons.local_shipping_outlined, color: AppColors.primary),
+              ),
+              title: Text(AppStrings.t('شحنة عادية', 'Standard Shipment'), style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+              subtitle: Text(AppStrings.t('إصدار شحنة توصيل داخلية جديدة', 'Create a new local delivery shipment'), style: GoogleFonts.cairo(fontSize: 12)),
+              onTap: () {
+                Navigator.pop(ctx);
+                context.go('/new-shipment');
+              },
+            ),
+            const SizedBox(height: 8),
+            ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: Color(0x1A673AB7),
+                child: Icon(Icons.move_to_inbox_outlined, color: Colors.deepPurple),
+              ),
+              title: Text(AppStrings.t('شحنة استيراد', 'Import Shipment'), style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+              subtitle: Text(AppStrings.t('إنشاء طلب شحنة استيراد دولية', 'Create an international import shipment request'), style: GoogleFonts.cairo(fontSize: 12)),
+              onTap: () {
+                Navigator.pop(ctx);
+                context.push('/shipments/import');
+              },
+            ),
+            const SizedBox(height: 8),
+            ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: Color(0x1A7C3AED),
+                child: Icon(Icons.layers_outlined, color: AppColors.accentPurple),
+              ),
+              title: Text(AppStrings.t('طلب تجميع شحنات', 'Consolidate Shipments'), style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+              subtitle: Text(AppStrings.t('دمج شحناتك الجاهزة للتجميع في شحنة واحدة', 'Bundle your ready shipments into one package'), style: GoogleFonts.cairo(fontSize: 12)),
+              onTap: () {
+                Navigator.pop(ctx);
+                context.push('/shipments/consolidate');
+              },
+            ),
+          ],
         ),
       ),
     );

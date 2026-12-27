@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
 
+enum AppButtonVariant { primary, secondary, outlined, ghost, danger }
+
 class AppButton extends StatelessWidget {
   final String text;
   final VoidCallback? onPressed;
@@ -10,8 +12,10 @@ class AppButton extends StatelessWidget {
   final Color? color;
   final Color? textColor;
   final bool isOutlined;
+  final AppButtonVariant? variant;
   final double height;
   final double? width;
+  final double borderRadius;
 
   const AppButton({
     super.key,
@@ -22,25 +26,62 @@ class AppButton extends StatelessWidget {
     this.color,
     this.textColor,
     this.isOutlined = false,
-    this.height = 48,
+    this.variant,
+    this.height = 50,
     this.width,
+    this.borderRadius = 14,
   });
 
   @override
   Widget build(BuildContext context) {
-    final effectiveColor = color ?? AppColors.primary;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final resolvedVariant = variant ?? (isOutlined ? AppButtonVariant.outlined : AppButtonVariant.primary);
 
-    if (isOutlined) {
+    Color bgColor;
+    Color fgColor;
+    Color borderColor;
+
+    switch (resolvedVariant) {
+      case AppButtonVariant.secondary:
+        bgColor = color ?? (isDark ? AppColors.secondaryLight : AppColors.secondary);
+        fgColor = textColor ?? Colors.white;
+        borderColor = bgColor;
+        break;
+      case AppButtonVariant.danger:
+        bgColor = color ?? AppColors.error;
+        fgColor = textColor ?? Colors.white;
+        borderColor = bgColor;
+        break;
+      case AppButtonVariant.outlined:
+        bgColor = Colors.transparent;
+        fgColor = textColor ?? color ?? AppColors.primary;
+        borderColor = color ?? AppColors.primary;
+        break;
+      case AppButtonVariant.ghost:
+        bgColor = (color ?? AppColors.primary).withValues(alpha: isDark ? 0.16 : 0.09);
+        fgColor = textColor ?? color ?? AppColors.primary;
+        borderColor = Colors.transparent;
+        break;
+      case AppButtonVariant.primary:
+        bgColor = color ?? AppColors.primary;
+        fgColor = textColor ?? Colors.white;
+        borderColor = bgColor;
+        break;
+    }
+
+    if (resolvedVariant == AppButtonVariant.outlined) {
       return SizedBox(
         width: width ?? double.infinity,
         height: height,
         child: OutlinedButton(
           onPressed: isLoading ? null : onPressed,
           style: OutlinedButton.styleFrom(
-            side: BorderSide(color: effectiveColor, width: 1.5),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            foregroundColor: fgColor,
+            side: BorderSide(color: borderColor, width: 1.4),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(borderRadius)),
           ),
-          child: _buildContent(effectiveColor),
+          child: _buildContent(fgColor),
         ),
       );
     }
@@ -51,14 +92,15 @@ class AppButton extends StatelessWidget {
       child: ElevatedButton(
         onPressed: isLoading ? null : onPressed,
         style: ElevatedButton.styleFrom(
-          backgroundColor: effectiveColor,
-          foregroundColor: textColor ?? Colors.white,
-          disabledBackgroundColor: effectiveColor.withOpacity(0.6),
+          backgroundColor: bgColor,
+          foregroundColor: fgColor,
+          disabledBackgroundColor: bgColor.withValues(alpha: 0.55),
+          disabledForegroundColor: fgColor.withValues(alpha: 0.8),
           elevation: 0,
-          shadowColor: AppColors.primaryGlow,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(borderRadius)),
         ),
-        child: _buildContent(textColor ?? Colors.white),
+        child: _buildContent(fgColor),
       ),
     );
   }
@@ -80,14 +122,19 @@ class AppButton extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 18, color: contentColor),
+          Icon(icon, size: 19, color: contentColor),
           const SizedBox(width: 8),
-          Text(
-            text,
-            style: GoogleFonts.cairo(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: contentColor,
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.cairo(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: contentColor,
+                height: 1.25,
+              ),
             ),
           ),
         ],
@@ -96,12 +143,14 @@ class AppButton extends StatelessWidget {
 
     return Text(
       text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
       style: GoogleFonts.cairo(
         fontSize: 14,
-        fontWeight: FontWeight.bold,
+        fontWeight: FontWeight.w700,
         color: contentColor,
+        height: 1.25,
       ),
     );
   }
 }
-

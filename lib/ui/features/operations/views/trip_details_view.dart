@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../data/models/trip_model.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/status_badge.dart';
+import '../../../shared/widgets/return_badge.dart';
 import '../../../shared/widgets/qr_scanner_screen.dart';
 import '../../auth/cubits/auth_cubit.dart';
 import '../view_models/trips_view_model.dart';
@@ -25,6 +27,7 @@ class TripDetailsView extends StatefulWidget {
 
 class _TripDetailsViewState extends State<TripDetailsView> {
   final TextEditingController _barcodeController = TextEditingController();
+  final Set<String> _selectedTrackingNumbers = {};
 
   @override
   void initState() {
@@ -63,8 +66,10 @@ class _TripDetailsViewState extends State<TripDetailsView> {
         SnackBar(
           content: Text(
             success
-                ? (trip.isArrived ? 'تم تأكيد استلام الشحنة وتفريغها بنجاح' : 'تم إضافة الشحنة للرحلة بنجاح')
-                : (vm.errorMessage ?? 'فشلت العملية'),
+                ? (trip.isArrived
+                    ? AppStrings.t('تم تأكيد استلام الشحنة وتفريغها بنجاح', 'Shipment deconsolidated and received')
+                    : AppStrings.t('تم إضافة الشحنة للرحلة بنجاح', 'Shipment added to trip'))
+                : (vm.errorMessage ?? AppStrings.t('فشلت العملية', 'Operation failed')),
             style: GoogleFonts.cairo(),
           ),
           backgroundColor: success ? AppColors.success : AppColors.error,
@@ -78,10 +83,10 @@ class _TripDetailsViewState extends State<TripDetailsView> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final vm = context.watch<TripsViewModel>();
     final permissions = context.watch<AuthViewModel>().user?.permissions;
-    final canCreateTrip = permissions?.canCreateTrip ?? true;
-    final canDepartArriveTrip = permissions?.canDepartArriveTrip ?? true;
-    final canDeconsolidate = permissions?.canDeconsolidate ?? true;
-    final canCloseTrip = permissions?.canCloseTrip ?? true;
+    final canCreateTrip = permissions?.canCreateTrip == true;
+    final canDepartArriveTrip = permissions?.canDepartArriveTrip == true;
+    final canDeconsolidate = permissions?.canDeconsolidate == true;
+    final canCloseTrip = permissions?.canCloseTrip == true;
     final trip = vm.currentTrip;
     final isKeyboardOpen = MediaQuery.of(context).viewInsets.bottom > 0;
 
@@ -89,7 +94,7 @@ class _TripDetailsViewState extends State<TripDetailsView> {
       resizeToAvoidBottomInset: true,
       appBar: AppBar(
         title: Text(
-          trip?.name ?? 'تفاصيل رحلة النقل',
+          trip?.name ?? AppStrings.t('تفاصيل رحلة النقل', 'Trip Details'),
           style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16),
         ),
         actions: [
@@ -105,6 +110,7 @@ class _TripDetailsViewState extends State<TripDetailsView> {
               trip,
               vm,
               canDepartArriveTrip: canDepartArriveTrip,
+              canDeconsolidate: canDeconsolidate,
               canCloseTrip: canCloseTrip,
             )
           : null,
@@ -113,7 +119,7 @@ class _TripDetailsViewState extends State<TripDetailsView> {
           : trip == null
               ? Center(
                   child: Text(
-                    vm.errorMessage ?? 'لم يتم العثور على الرحلة',
+                    vm.errorMessage ?? AppStrings.t('لم يتم العثور على الرحلة', 'Trip not found'),
                     style: GoogleFonts.cairo(color: AppColors.error),
                   ),
                 )
@@ -144,7 +150,7 @@ class _TripDetailsViewState extends State<TripDetailsView> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      'المسؤول: ${trip.responsibleUserName ?? 'غير محدد'}',
+                                      '${AppStrings.t('المسؤول:', 'Responsible:')} ${trip.responsibleUserName ?? AppStrings.t('غير محدد', 'Unspecified')}',
                                       style: GoogleFonts.cairo(
                                         fontSize: 11,
                                         color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
@@ -152,7 +158,12 @@ class _TripDetailsViewState extends State<TripDetailsView> {
                                     ),
                                   ],
                                 ),
-                                StatusBadge(status: trip.state, label: trip.stateLabel),
+                                StatusBadge(
+                        status: trip.state,
+                        label: trip.localizedStateLabel(
+                          Localizations.localeOf(context).languageCode == 'ar',
+                        ),
+                      ),
                               ],
                             ),
                             const Divider(height: 20),
@@ -161,7 +172,7 @@ class _TripDetailsViewState extends State<TripDetailsView> {
                               children: [
                                 Column(
                                   children: [
-                                    Text('فرع الانطلاق', style: GoogleFonts.cairo(fontSize: 11, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext)),
+                                    Text(AppStrings.t('فرع الانطلاق', 'Origin Branch'), style: GoogleFonts.cairo(fontSize: 11, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext)),
                                     const SizedBox(height: 4),
                                     Text(trip.originBranchName, style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
                                   ],
@@ -169,7 +180,7 @@ class _TripDetailsViewState extends State<TripDetailsView> {
                                 const Icon(Icons.arrow_forward_rounded, color: AppColors.primary),
                                 Column(
                                   children: [
-                                    Text('فرع الوجهة', style: GoogleFonts.cairo(fontSize: 11, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext)),
+                                    Text(AppStrings.t('فرع الوجهة', 'Destination Branch'), style: GoogleFonts.cairo(fontSize: 11, color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext)),
                                     const SizedBox(height: 4),
                                     Text(trip.destinationBranchName, style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
                                   ],
@@ -181,9 +192,9 @@ class _TripDetailsViewState extends State<TripDetailsView> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceAround,
                               children: [
-                                _buildMetric('إجمالي الشحنات', '${trip.shipmentCount}', Colors.blue),
-                                _buildMetric('تم الاستلام', '${trip.receivedCount}', AppColors.success),
-                                _buildMetric('المتبقي', '${trip.remainingCount}', Colors.amber.shade800),
+                                _buildMetric(AppStrings.t('إجمالي الشحنات', 'Total Shipments'), '${trip.shipmentCount}', Colors.blue),
+                                _buildMetric(AppStrings.t('تم الاستلام', 'Received'), '${trip.receivedCount}', AppColors.success),
+                                _buildMetric(AppStrings.t('المتبقي', 'Remaining'), '${trip.remainingCount}', Colors.amber.shade800),
                               ],
                             ),
                           ],
@@ -198,18 +209,36 @@ class _TripDetailsViewState extends State<TripDetailsView> {
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         child: AppTextField(
                           hint: trip.isArrived
-                              ? 'امسح باركود الشحنة لتأكيد تفريغها واستلامها...'
-                              : 'امسح باركود الشحنة لإضافتها للرحلة...',
+                              ? AppStrings.t('امسح باركود الشحنة لتأكيد تفريغها واستلامها...', 'Scan shipment barcode to deconsolidate & receive...')
+                              : AppStrings.t('امسح باركود الشحنة لإضافتها للرحلة...', 'Scan shipment barcode to add to trip...'),
                           controller: _barcodeController,
                           prefixIcon: Icons.qr_code_scanner,
                           onPrefixIconTap: () async {
-                            final scanned = await QrScannerScreen.open(
-                              context,
-                              title: trip.isArrived ? 'مسح شحنة للتفريغ' : 'مسح شحنة لإضافتها للرحلة',
-                            );
-                            if (scanned != null && scanned.isNotEmpty) {
-                              _barcodeController.text = scanned;
-                              _handleScanSubmit(scanned);
+                            if (trip.isArrived && canDeconsolidate) {
+                              await QrScannerScreen.openContinuous(
+                                context,
+                                title: AppStrings.t('مسح شحنة للتفريغ', 'Scan Shipment to Unload'),
+                                initialRemaining: trip.remainingCount,
+                                onScan: (code) async {
+                                  final ok = await vm.deconsolidateScan(code);
+                                  return (
+                                    ok: ok,
+                                    message: ok
+                                        ? AppStrings.t('تم استلام وتفريغ الشحنة: $code', 'Received & unloaded: $code')
+                                        : (vm.errorMessage ?? AppStrings.t('فشل التفريغ', 'Failed to unload')),
+                                    remaining: vm.currentTrip?.remainingCount,
+                                  );
+                                },
+                              );
+                            } else {
+                              final scanned = await QrScannerScreen.open(
+                                context,
+                                title: AppStrings.t('مسح شحنة لإضافتها للرحلة', 'Scan Shipment to Add to Trip'),
+                              );
+                              if (scanned != null && scanned.isNotEmpty) {
+                                _barcodeController.text = scanned;
+                                _handleScanSubmit(scanned);
+                              }
                             }
                           },
                           onSubmitted: _handleScanSubmit,
@@ -225,7 +254,7 @@ class _TripDetailsViewState extends State<TripDetailsView> {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: Text(
-                        'الشحنات في هذه الرحلة (${trip.lines.length})',
+                        '${AppStrings.t('الشحنات في هذه الرحلة', 'Shipments in this trip')} (${trip.lines.length})',
                         style: GoogleFonts.cairo(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
@@ -242,7 +271,7 @@ class _TripDetailsViewState extends State<TripDetailsView> {
                         padding: const EdgeInsets.symmetric(vertical: 24),
                         child: Center(
                           child: Text(
-                            'لا توجد شحنات محملة في هذه الرحلة بعد',
+                            AppStrings.t('لا توجد شحنات محملة في هذه الرحلة بعد', 'No shipments loaded in this trip yet'),
                             style: GoogleFonts.cairo(
                               color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
                             ),
@@ -258,7 +287,13 @@ class _TripDetailsViewState extends State<TripDetailsView> {
                         separatorBuilder: (_, __) => const SizedBox(height: 8),
                         itemBuilder: (context, index) {
                           final line = trip.lines[index];
-                          return _buildLineCard(context, trip, line, canCreateTrip: canCreateTrip);
+                          return _buildLineCard(
+                            context,
+                            trip,
+                            line,
+                            canCreateTrip: canCreateTrip,
+                            canDeconsolidate: canDeconsolidate,
+                          );
                         },
                       ),
                   ],
@@ -290,6 +325,7 @@ class _TripDetailsViewState extends State<TripDetailsView> {
     TripModel trip,
     TripLineModel line, {
     required bool canCreateTrip,
+    required bool canDeconsolidate,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final vm = context.read<TripsViewModel>();
@@ -298,6 +334,19 @@ class _TripDetailsViewState extends State<TripDetailsView> {
       padding: const EdgeInsets.all(12),
       child: Row(
         children: [
+          if (trip.isArrived && canDeconsolidate && !line.isUnloaded)
+            Checkbox(
+              value: _selectedTrackingNumbers.contains(line.trackingNumber),
+              onChanged: (checked) {
+                setState(() {
+                  if (checked == true) {
+                    _selectedTrackingNumbers.add(line.trackingNumber);
+                  } else {
+                    _selectedTrackingNumbers.remove(line.trackingNumber);
+                  }
+                });
+              },
+            ),
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
@@ -315,16 +364,24 @@ class _TripDetailsViewState extends State<TripDetailsView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  line.trackingNumber,
-                  style: GoogleFonts.cairo(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
-                  ),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      line.trackingNumber,
+                      style: GoogleFonts.cairo(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    if (line.isReturn) const ReturnBadge(compact: true),
+                  ],
                 ),
                 Text(
-                  'المستلم: ${line.receiverName.isNotEmpty ? line.receiverName : 'غير محدد'} | ${line.weight} كجم',
+                  '${AppStrings.t('المستلم:', 'Receiver:')} ${line.receiverName.isNotEmpty ? line.receiverName : AppStrings.t('غير محدد', 'Unspecified')} | ${line.weight} ${AppStrings.t('كجم', 'kg')}',
                   style: GoogleFonts.cairo(
                     fontSize: 11,
                     color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
@@ -341,7 +398,7 @@ class _TripDetailsViewState extends State<TripDetailsView> {
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
-                'تم التفريغ',
+                AppStrings.t('تم التفريغ', 'Unloaded'),
                 style: GoogleFonts.cairo(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.success),
               ),
             )
@@ -353,7 +410,7 @@ class _TripDetailsViewState extends State<TripDetailsView> {
                 if (context.mounted && ok) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('تم حذف الشحنة من الرحلة', style: GoogleFonts.cairo()),
+                      content: Text(AppStrings.t('تم حذف الشحنة من الرحلة', 'Shipment removed from trip'), style: GoogleFonts.cairo()),
                     ),
                   );
                 }
@@ -369,6 +426,7 @@ class _TripDetailsViewState extends State<TripDetailsView> {
     TripModel trip,
     TripsViewModel vm, {
     required bool canDepartArriveTrip,
+    required bool canDeconsolidate,
     required bool canCloseTrip,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -397,14 +455,14 @@ class _TripDetailsViewState extends State<TripDetailsView> {
             if (showDepart)
               Expanded(
                 child: AppButton(
-                  text: 'انطلاق الرحلة 🚚',
+                  text: AppStrings.t('انطلاق الرحلة 🚚', 'Depart Trip 🚚'),
                   icon: Icons.local_shipping_outlined,
                   onPressed: () async {
                     final ok = await vm.departTrip();
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text(ok ? 'انطلقت الرحلة بنجاح' : (vm.errorMessage ?? 'فشل انطلاق الرحلة'), style: GoogleFonts.cairo()),
+                          content: Text(ok ? AppStrings.t('انطلقت الرحلة بنجاح', 'Trip departed successfully') : (vm.errorMessage ?? AppStrings.t('فشل انطلاق الرحلة', 'Failed to depart trip')), style: GoogleFonts.cairo()),
                           backgroundColor: ok ? AppColors.success : AppColors.error,
                         ),
                       );
@@ -415,14 +473,14 @@ class _TripDetailsViewState extends State<TripDetailsView> {
             if (showArrive)
               Expanded(
                 child: AppButton(
-                  text: 'تأكيد وصول الرحلة للفرع 🏁',
+                  text: AppStrings.t('تأكيد وصول الرحلة للفرع 🏁', 'Confirm Trip Arrival 🏁'),
                   icon: Icons.check_circle_outline,
                   onPressed: () async {
                     final ok = await vm.arriveTrip();
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text(ok ? 'تم تسجيل وصول الرحلة بنجاح' : (vm.errorMessage ?? 'فشل تأكيد الوصول'), style: GoogleFonts.cairo()),
+                          content: Text(ok ? AppStrings.t('تم تسجيل وصول الرحلة بنجاح', 'Trip arrival recorded successfully') : (vm.errorMessage ?? AppStrings.t('فشل تأكيد الوصول', 'Failed to confirm arrival')), style: GoogleFonts.cairo()),
                           backgroundColor: ok ? AppColors.success : AppColors.error,
                         ),
                       );
@@ -432,20 +490,91 @@ class _TripDetailsViewState extends State<TripDetailsView> {
               ),
             if (showClose) ...[
               Expanded(
-                child: AppButton(
-                  text: 'إغلاق الرحلة بالكامل ✔️',
-                  icon: Icons.task_alt,
-                  onPressed: () async {
-                    final ok = await vm.closeTrip();
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(ok ? 'تم إغلاق الرحلة بنجاح' : (vm.errorMessage ?? 'فشل إغلاق الرحلة'), style: GoogleFonts.cairo()),
-                          backgroundColor: ok ? AppColors.success : AppColors.error,
-                        ),
-                      );
-                    }
-                  },
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_selectedTrackingNumbers.isNotEmpty && canDeconsolidate) ...[
+                      AppButton(
+                        text: '${AppStrings.t('تأكيد استلام المحدد', 'Confirm Selected')} (${_selectedTrackingNumbers.length})',
+                        icon: Icons.done_all,
+                        onPressed: () async {
+                          final selected = _selectedTrackingNumbers.toList();
+                          int okCount = 0;
+                          for (final code in selected) {
+                            final ok = await vm.deconsolidateScan(code);
+                            if (ok) okCount++;
+                          }
+                          if (mounted) {
+                            setState(() => _selectedTrackingNumbers.clear());
+                          }
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  AppStrings.t('تم تأكيد استلام $okCount من ${selected.length} شحنات', 'Confirmed $okCount of ${selected.length} shipments'),
+                                  style: GoogleFonts.cairo(),
+                                ),
+                                backgroundColor: okCount == selected.length ? AppColors.success : AppColors.warning,
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    if (trip.remainingCount > 0 && canDeconsolidate) ...[
+                      AppButton(
+                        text: '${AppStrings.t('مسح للتفكيك', 'Scan to Unload')} (${trip.remainingCount})',
+                        icon: Icons.qr_code_scanner,
+                        onPressed: () async {
+                          await QrScannerScreen.openContinuous(
+                            context,
+                            title: AppStrings.t('مسح باركود للتفكيك', 'Scan Barcode to Unload'),
+                            initialRemaining: trip.remainingCount,
+                            onScan: (code) async {
+                              final ok = await vm.deconsolidateScan(code);
+                              return (
+                                ok: ok,
+                                message: ok
+                                    ? AppStrings.t('تم استلام وتفريغ الشحنة: $code', 'Received & unloaded: $code')
+                                    : (vm.errorMessage ?? AppStrings.t('فشل التفريغ', 'Failed to unload')),
+                                remaining: vm.currentTrip?.remainingCount,
+                              );
+                            },
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    AppButton(
+                      text: AppStrings.t('إغلاق الرحلة', 'Close Trip'),
+                      icon: Icons.task_alt,
+                      onPressed: () async {
+                        if (trip.remainingCount > 0) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                AppStrings.t('يرجى مسح جميع الشحنات المتبقية (${trip.remainingCount}) أولاً', 'Please scan all remaining shipments (${trip.remainingCount}) first'),
+                                style: GoogleFonts.cairo(),
+                              ),
+                              backgroundColor: AppColors.warning,
+                            ),
+                          );
+                          return;
+                        }
+                        final ok = await vm.closeTrip();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(ok ? AppStrings.t('تم إغلاق الرحلة بنجاح', 'Trip closed successfully') : (vm.errorMessage ?? AppStrings.t('فشل إغلاق الرحلة', 'Failed to close trip')), style: GoogleFonts.cairo()),
+                              backgroundColor: ok ? AppColors.success : AppColors.error,
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                  ],
                 ),
               ),
             ],

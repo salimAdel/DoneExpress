@@ -166,18 +166,12 @@ class ImportShipmentCubit extends Cubit<ImportShipmentState> {
       final companies = await _metadataRepository.getInternationalCompanies();
       final alerts = await _metadataRepository.getHandlingAlerts();
 
-      final branches = allowedBranches.allowedOrigins.isNotEmpty
-          ? allowedBranches.allowedOrigins
-          : allowedBranches.allowedDestinations;
+      final branches = allowedBranches.allowedDestinations.isNotEmpty
+          ? allowedBranches.allowedDestinations
+          : allowedBranches.allowedOrigins;
 
-      final sharurahBranch = branches.cast<BranchModel?>().firstWhere(
-            (b) => b != null && b.name.contains('شرورة'),
-            orElse: () => null,
-          );
-
-      final defaultOriginId = sharurahBranch?.id ??
-          allowedBranches.defaultOrigin?.id ??
-          (branches.isNotEmpty ? branches.first.id : null);
+      final defaultOriginId = allowedBranches.defaultImportOriginId ??
+          allowedBranches.defaultOrigin?.id;
 
       final validPoints = defaultOriginId == null
           ? points
@@ -325,8 +319,8 @@ class ImportShipmentCubit extends Cubit<ImportShipmentState> {
   Future<bool> submitImportShipment() async {
     if (state.isSubmitting) return false;
 
-    if (state.selectedOriginBranchId == null) {
-      emit(state.copyWith(errorMessage: 'يرجى اختيار فرع الاستلام'));
+    if (state.selectedDestinationBranchId == null && state.selectedPickupPointId == null) {
+      emit(state.copyWith(errorMessage: 'يرجى اختيار فرع الوجهة ونقطة الاستلام'));
       return false;
     }
     if (state.selectedPickupPointId == null) {
@@ -363,13 +357,15 @@ class ImportShipmentCubit extends Cubit<ImportShipmentState> {
       final trimmedTrackingNumber = state.trackingNumber.trim();
       final trimmedContentDesc = state.contentDesc.trim();
       final payload = <String, dynamic>{
-        'origin_branch_id': state.selectedOriginBranchId,
+        if (state.selectedOriginBranchId != null)
+          'origin_branch_id': state.selectedOriginBranchId,
         if (destinationBranchId != null)
           'destination_branch_id': destinationBranchId,
         'pickup_point_id': state.selectedPickupPointId,
         'is_import': true,
         'is_consolidated': state.isConsolidated,
         'shipping_cost_payer': 'receiver',
+        'payment_method': 'prepaid',
         'pieces_count': state.piecesCount,
         if (state.selectedInternationalCompanyId != null)
           'international_company_id': state.selectedInternationalCompanyId,

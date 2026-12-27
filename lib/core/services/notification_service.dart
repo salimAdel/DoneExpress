@@ -39,6 +39,130 @@ class NotificationService {
   String? _pendingPayload;
 
   String? get pendingPayload => _pendingPayload;
+  bool get hasPendingPayload =>
+      _pendingPayload != null && _pendingPayload!.trim().isNotEmpty;
+
+  void queuePendingPayload(String? payload) {
+    final trimmed = payload?.trim();
+    if (trimmed != null && trimmed.isNotEmpty) {
+      _pendingPayload = trimmed;
+    }
+  }
+
+  void clearPendingPayload() {
+    _pendingPayload = null;
+  }
+
+  /// Extracts a normalized route or shipment identifier from an FCM data map.
+  static String? extractPayloadFromData(Map<String, dynamic> data) {
+    final type = data['type']?.toString().trim().toLowerCase();
+    if (type == 'bank_receipt_rejected') {
+      final collectionId = data['collection_id']?.toString().trim() ?? '';
+      final tracking = (data['tracking_number'] ?? data['shipment_name'] ?? '')
+          .toString()
+          .trim();
+      final params = <String, String>{'action': 'resubmit'};
+      if (collectionId.isNotEmpty) params['collection_id'] = collectionId;
+      if (tracking.isNotEmpty) params['tracking'] = tracking;
+      return Uri(path: '/ops/custody', queryParameters: params).toString();
+    }
+
+    final route = data['route']?.toString().trim();
+    if (route != null && route.isNotEmpty) return route;
+
+    final shipmentName = data['shipment_name']?.toString().trim();
+    if (shipmentName != null && shipmentName.isNotEmpty) {
+      return '/shipment-details/${Uri.encodeComponent(shipmentName)}';
+    }
+
+    final tracking = data['tracking_number']?.toString().trim();
+    if (tracking != null && tracking.isNotEmpty) {
+      return '/shipment-details/${Uri.encodeComponent(tracking)}';
+    }
+
+    final shipmentId = data['shipment_id']?.toString().trim();
+    if (shipmentId != null && shipmentId.isNotEmpty) {
+      return '/shipment-details/${Uri.encodeComponent(shipmentId)}';
+    }
+
+    final id = data['id']?.toString().trim();
+    if (id != null && id.isNotEmpty) {
+      return '/shipment-details/${Uri.encodeComponent(id)}';
+    }
+    return null;
+  }
+
+  /// Validates and resolves a notification payload into an allowed in-app route.
+  /// Returns null if the payload is empty or disallowed.
+  static String? resolveTargetRoute(String? payload) {
+    if (payload == null) return null;
+    final target = payload.trim();
+    if (target.isEmpty) return null;
+
+    if (target.startsWith('/')) {
+      // Reject protocol-relative or path-traversal attempts
+      if (target.startsWith('//') || target.contains('..')) return null;
+
+      // Normalize /shipments/<ref> (non-static subroute) to /shipment-details/<ref>
+      // so both customer and employee deep-links open ShipmentDetailsView cleanly.
+      final uri = Uri.tryParse(target);
+      final path = uri?.path ?? target;
+      const allowedPrefixes = [
+        '/dashboard',
+        '/shipment-details',
+        '/shipments',
+        '/new-shipment',
+        '/tracking',
+        '/calculator',
+        '/contract',
+        '/addresses',
+        '/notifications',
+        '/profile',
+        '/settings',
+        '/ops',
+        '/courier',
+      ];
+      final isAllowed = allowedPrefixes.any(
+        (prefix) => path == prefix || path.startsWith('$prefix/'),
+      );
+      if (!isAllowed) return null;
+
+      if (path.startsWith('/shipments/') &&
+          path != '/shipments/import' &&
+          path != '/shipments/consolidate') {
+        final ref = path.substring('/shipments/'.length);
+        if (ref.isNotEmpty && !ref.contains('/')) {
+          final query = (uri != null && uri.hasQuery) ? '?${uri.query}' : '';
+          return '/shipment-details/$ref$query';
+        }
+      }
+      return target;
+    }
+
+    return '/shipment-details/${Uri.encodeComponent(target)}';
+  }
+
+  /// Returns true if the resolved route should be pushed on top of the current
+  /// navigation stack (preserving the Back button) instead of replacing the shell.
+  static bool isPushRoute(String resolvedRoute) {
+    final path = Uri.tryParse(resolvedRoute)?.path ?? resolvedRoute;
+    const shellRoots = {
+      '/dashboard',
+      '/shipments',
+      '/new-shipment',
+      '/tracking',
+      '/settings',
+      '/ops/hub',
+      '/ops/receive',
+      '/ops/trips',
+      '/ops/deliver',
+      '/ops/settings',
+      '/courier/deliveries',
+      '/courier/pickup',
+      '/courier/finance',
+    };
+    return !shellRoots.contains(path);
+  }
 
   Future<void> initialize({void Function(String? payload)? onNotificationClick}) async {
     this.onNotificationClick = onNotificationClick;
@@ -131,8 +255,23 @@ class NotificationService {
       if (initialMessage != null) {
         final payload = _extractPayload(initialMessage);
         if (payload != null && payload.isNotEmpty) {
-          _dispatchNotificationClick(payload);
+          // Cold start: queue until splash & auth finish routing to home shell
+          queuePendingPayload(payload);
         }
+      }
+
+      // Also check if launched from a terminated state via a local notification
+      try {
+        final launchDetails =
+            await _localNotifications.getNotificationAppLaunchDetails();
+        if (launchDetails?.didNotificationLaunchApp == true) {
+          final localPayload = launchDetails?.notificationResponse?.payload;
+          if (localPayload != null && localPayload.trim().isNotEmpty) {
+            queuePendingPayload(localPayload);
+          }
+        }
+      } catch (e) {
+        debugPrint('Local notification launch details check failed: $e');
       }
 
       // 8. Automatically subscribe all users to the global announcements topic
@@ -143,10 +282,7 @@ class NotificationService {
   }
 
   String? _extractPayload(RemoteMessage message) {
-    return message.data['tracking_number']?.toString() ??
-        message.data['shipment_id']?.toString() ??
-        message.data['id']?.toString() ??
-        message.data['route']?.toString();
+    return extractPayloadFromData(message.data);
   }
 
   void _dispatchNotificationClick(String? payload) {
@@ -158,28 +294,52 @@ class NotificationService {
     }
   }
 
+  /// Consumes and navigates to any queued notification payload (e.g. after splash or login).
+  bool consumePendingNotification([BuildContext? context]) {
+    if (!hasPendingPayload) return false;
+    final payload = _pendingPayload;
+    _pendingPayload = null;
+    handleNotificationClick(payload, context);
+    return true;
+  }
+
   void handleNotificationClick(String? payload, [BuildContext? context]) {
     if (payload == null || payload.trim().isEmpty) return;
+    final resolved = resolveTargetRoute(payload);
+    if (resolved == null) {
+      debugPrint('Blocked disallowed notification deep-link route: $payload');
+      return;
+    }
+
     final ctx = context ?? rootNavigatorKey.currentContext;
-    final target = payload.trim();
     if (ctx == null) {
-      _pendingPayload = target;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_pendingPayload != null && rootNavigatorKey.currentContext != null) {
-          final p = _pendingPayload;
-          _pendingPayload = null;
-          handleNotificationClick(p);
-        }
-      });
+      queuePendingPayload(resolved);
       return;
     }
 
     try {
-      if (target.startsWith('/')) {
-        ctx.go(target);
+      final router = GoRouter.of(ctx);
+      final currentLoc = router.routerDelegate.currentConfiguration.uri.path;
+
+      // Wait until splash, auth, or force-update gates finish before navigating
+      if (currentLoc == '/splash' ||
+          currentLoc == '/login' ||
+          currentLoc == '/signup' ||
+          currentLoc == '/force-update') {
+        queuePendingPayload(resolved);
+        return;
+      }
+
+      final currentFullUri =
+          router.routerDelegate.currentConfiguration.uri.toString();
+      if (currentFullUri == resolved) {
+        return;
+      }
+
+      if (isPushRoute(resolved)) {
+        router.push(resolved);
       } else {
-        // Deep-linking: Navigate to /shipments/:id
-        ctx.go('/shipments/$target');
+        router.go(resolved);
       }
     } catch (e) {
       debugPrint('Notification deep-link routing error: $e');

@@ -45,11 +45,12 @@ class TripModel {
     this.lines = const [],
   });
 
-  bool get isDraft => state == 'draft';
-  bool get isLoaded => state == 'loaded';
-  bool get isInTransit => state == 'in_transit';
-  bool get isArrived => state == 'arrived';
-  bool get isClosed => state == 'closed';
+  String get _normalizedState => state.trim().toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_');
+  bool get isDraft => _normalizedState == 'draft';
+  bool get isLoaded => _normalizedState == 'loaded' || _normalizedState == 'ready';
+  bool get isInTransit => _normalizedState == 'in_transit' || _normalizedState == 'departed';
+  bool get isArrived => _normalizedState == 'arrived';
+  bool get isClosed => _normalizedState == 'closed';
 
   factory TripModel.fromJson(Map<String, dynamic> json) {
     final originBranch = json['origin_branch'] is Map<String, dynamic>
@@ -73,15 +74,15 @@ class TripModel {
 
     return TripModel(
       id: json['id'] is int ? json['id'] : int.tryParse(json['id'].toString()) ?? 0,
-      name: json['name'] ?? '',
-      state: json['state'] ?? 'draft',
-      stateLabel: json['state_label'] ?? _mapStateLabel(json['state'] ?? 'draft'),
+      name: parseString(json['name']),
+      state: parseString(json['state'], 'draft'),
+      stateLabel: parseStringOrNull(json['state_label']) ?? _mapStateLabel(parseString(json['state'], 'draft')),
       originBranchId: originBranch['id'] is int ? originBranch['id'] : int.tryParse(originBranch['id']?.toString() ?? '') ?? 0,
-      originBranchName: originBranch['name'] ?? '',
-      originBranchCode: originBranch['code'] ?? '',
+      originBranchName: parseString(originBranch['name']),
+      originBranchCode: parseString(originBranch['code']),
       destinationBranchId: destBranch['id'] is int ? destBranch['id'] : int.tryParse(destBranch['id']?.toString() ?? '') ?? 0,
-      destinationBranchName: destBranch['name'] ?? '',
-      destinationBranchCode: destBranch['code'] ?? '',
+      destinationBranchName: parseString(destBranch['name']),
+      destinationBranchCode: parseString(destBranch['code']),
       shipmentCount: parseInt(json['shipment_count'], linesList.length),
       totalPieces: parseInt(json['total_pieces'], 0),
       receivedCount: parseInt(json['received_count'], 0),
@@ -95,20 +96,30 @@ class TripModel {
     );
   }
 
+  String localizedStateLabel(bool isArabic) {
+    if (stateLabel.isNotEmpty && stateLabel != state) {
+      return stateLabel;
+    }
+    if (!isArabic) return stateLabel.isNotEmpty ? stateLabel : state;
+    return _mapStateLabel(_normalizedState);
+  }
+
   static String _mapStateLabel(String state) {
     switch (state) {
       case 'draft':
-        return 'قيد التحميل والإنشاء';
+        return 'مسودة';
       case 'loaded':
-        return 'تم التحميل / جاهزة للانطلاق';
+      case 'ready':
+        return 'جاهزة للمغادرة';
       case 'in_transit':
-        return 'في الطريق إلى الفرع الوجهة';
+      case 'departed':
+        return 'قيد النقل';
       case 'arrived':
-        return 'وصلت إلى الفرع الوجهة / قيد التفكيك';
+        return 'وصلت للفرع';
       case 'closed':
-        return 'مغلقة ومكتملة';
+        return 'مغلقة';
       case 'cancelled':
-        return 'ملغية';
+        return 'ملغاة';
       default:
         return state;
     }
@@ -127,6 +138,7 @@ class TripLineModel {
   final int piecesCount;
   final String lineState;
   final bool receivedConfirmed;
+  final bool isReturn;
   final String? loadedAt;
   final String? unloadedAt;
 
@@ -142,6 +154,7 @@ class TripLineModel {
     this.piecesCount = 1,
     this.lineState = 'loaded',
     this.receivedConfirmed = false,
+    this.isReturn = false,
     this.loadedAt,
     this.unloadedAt,
   });
@@ -149,20 +162,26 @@ class TripLineModel {
   bool get isUnloaded => receivedConfirmed || lineState == 'unloaded';
 
   factory TripLineModel.fromJson(Map<String, dynamic> json) {
+    final nameStr = parseString(json['name']);
+    final trackingStr = parseStringOrNull(json['tracking_number']) ?? nameStr;
+    final isRet = json['is_return'] == true ||
+        nameStr.toUpperCase().startsWith('RET-') ||
+        trackingStr.toUpperCase().startsWith('RET-');
     return TripLineModel(
       lineId: json['line_id'] is int ? json['line_id'] : int.tryParse(json['line_id']?.toString() ?? '') ?? 0,
       shipmentId: json['shipment_id'] is int ? json['shipment_id'] : int.tryParse(json['shipment_id']?.toString() ?? '') ?? 0,
-      trackingNumber: json['tracking_number'] ?? json['name'] ?? '',
-      name: json['name'] ?? '',
-      receiverName: json['receiver_name'] ?? '',
-      receiverPhone: json['receiver_phone'] ?? '',
-      destinationBranch: json['destination_branch'] ?? '',
+      trackingNumber: trackingStr,
+      name: nameStr,
+      receiverName: parseString(json['receiver_name']),
+      receiverPhone: parseString(json['receiver_phone']),
+      destinationBranch: parseString(json['destination_branch']),
       weight: parseDouble(json['weight'], 0.0),
       piecesCount: parseInt(json['pieces_count'], 1),
-      lineState: json['line_state'] ?? 'loaded',
+      lineState: parseString(json['line_state'], 'loaded'),
       receivedConfirmed: json['received_confirmed'] == true,
-      loadedAt: json['loaded_at'],
-      unloadedAt: json['unloaded_at'],
+      isReturn: isRet,
+      loadedAt: parseStringOrNull(json['loaded_at']),
+      unloadedAt: parseStringOrNull(json['unloaded_at']),
     );
   }
 }

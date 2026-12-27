@@ -8,6 +8,9 @@ class AppCard extends StatelessWidget {
   final VoidCallback? onTap;
   final Color? color;
   final Border? border;
+  final Gradient? gradient;
+  final double borderRadius;
+  final bool elevated;
 
   const AppCard({
     super.key,
@@ -17,43 +20,61 @@ class AppCard extends StatelessWidget {
     this.onTap,
     this.color,
     this.border,
+    this.gradient,
+    this.borderRadius = 18,
+    this.elevated = true,
   });
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardColor = color ?? (isDark ? AppColors.darkCard : AppColors.lightCard);
-    final borderColor = border ?? Border.all(
-      color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-      width: 1,
-    );
+    final effectiveBorder = border ??
+        (gradient != null
+            ? null
+            : Border.all(
+                color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+                width: 1,
+              ));
 
     return Container(
       margin: margin,
       decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(16),
-        border: borderColor,
-        boxShadow: [
-          BoxShadow(
-            color: isDark ? Colors.black.withOpacity(0.3) : Colors.black.withOpacity(0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: gradient == null ? cardColor : null,
+        gradient: gradient,
+        borderRadius: BorderRadius.circular(borderRadius),
+        border: effectiveBorder,
+        boxShadow: elevated
+            ? [
+                BoxShadow(
+                  color: isDark
+                      ? Colors.black.withValues(alpha: 0.28)
+                      : const Color(0xFF0F172A).withValues(alpha: 0.045),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : null,
       ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Padding(
-            padding: padding,
-            child: child,
-          ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(borderRadius),
+        child: Material(
+          color: Colors.transparent,
+          child: onTap != null
+              ? InkWell(
+                  borderRadius: BorderRadius.circular(borderRadius),
+                  onTap: onTap,
+                  child: Padding(
+                    padding: padding,
+                    child: child,
+                  ),
+                )
+              : Padding(
+                  padding: padding,
+                  child: child,
+                ),
         ),
       ),
     );
   }
 }
-

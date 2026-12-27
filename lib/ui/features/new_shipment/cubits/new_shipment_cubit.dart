@@ -29,6 +29,7 @@ class NewShipmentState {
   final String contentDescription;
 
   final double packageValue;
+  final String paymentMethod;
   final String shippingCostPayer;
   final PricingCalculationResult? pricingQuote;
   final ShipmentModel? createdShipment;
@@ -53,6 +54,7 @@ class NewShipmentState {
     this.piecesCount = 1,
     this.contentDescription = '',
     this.packageValue = 0.0,
+    this.paymentMethod = 'prepaid',
     this.shippingCostPayer = 'receiver',
     this.pricingQuote,
     this.createdShipment,
@@ -80,6 +82,7 @@ class NewShipmentState {
     int? piecesCount,
     String? contentDescription,
     double? packageValue,
+    String? paymentMethod,
     String? shippingCostPayer,
     PricingCalculationResult? pricingQuote,
     bool clearPricingQuote = false,
@@ -106,6 +109,7 @@ class NewShipmentState {
       piecesCount: piecesCount ?? this.piecesCount,
       contentDescription: contentDescription ?? this.contentDescription,
       packageValue: packageValue ?? this.packageValue,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
       shippingCostPayer: shippingCostPayer ?? this.shippingCostPayer,
       pricingQuote: clearPricingQuote ? null : (pricingQuote ?? this.pricingQuote),
       createdShipment: clearCreatedShipment ? null : (createdShipment ?? this.createdShipment),
@@ -143,6 +147,7 @@ class NewShipmentCubit extends Cubit<NewShipmentState> {
   int get piecesCount => state.piecesCount;
   String get contentDescription => state.contentDescription;
   double get packageValue => state.packageValue;
+  String get paymentMethod => state.paymentMethod;
   String get shippingCostPayer => state.shippingCostPayer;
   PricingCalculationResult? get pricingQuote => state.pricingQuote;
   ShipmentModel? get createdShipment => state.createdShipment;
@@ -219,10 +224,11 @@ class NewShipmentCubit extends Cubit<NewShipmentState> {
     ));
   }
 
-  void setFinancials({double? val, String? payer}) {
+  void setFinancials({double? val, String? payer, String? paymentMethod}) {
     emit(state.copyWith(
       packageValue: val ?? state.packageValue,
       shippingCostPayer: payer ?? state.shippingCostPayer,
+      paymentMethod: paymentMethod ?? state.paymentMethod,
     ));
     calculateQuote();
   }
@@ -230,14 +236,13 @@ class NewShipmentCubit extends Cubit<NewShipmentState> {
   Future<void> calculateQuote() async {
     if (state.selectedDestination == null) return;
     try {
-      final paymentMethod = state.packageValue > 0 ? 'cod' : 'prepaid';
       final quote = await _shippingRepository.estimateCost({
         'destination_branch_id': state.selectedDestination!.id,
         if (state.selectedPickupPoint != null) 'pickup_point_id': state.selectedPickupPoint!.id,
         if (state.selectedPackageType != null) 'package_type_id': state.selectedPackageType!.id,
         'weight': state.weight,
         'package_value': state.packageValue,
-        'payment_method': paymentMethod,
+        'payment_method': state.paymentMethod,
         'shipping_cost_payer': state.shippingCostPayer,
       });
       emit(state.copyWith(pricingQuote: quote));
@@ -315,7 +320,6 @@ class NewShipmentCubit extends Cubit<NewShipmentState> {
 
     try {
       final isPickup = state.selectedPickupPoint != null;
-      final paymentMethod = state.packageValue > 0 ? 'cod' : 'prepaid';
       final receiverAddr = state.receiverAddress.trim().isNotEmpty
           ? state.receiverAddress.trim()
           : (state.selectedPickupPoint?.address ?? state.selectedDestination?.name ?? 'استلام من الفرع');
@@ -325,7 +329,7 @@ class NewShipmentCubit extends Cubit<NewShipmentState> {
         if (state.selectedPickupPoint != null) 'pickup_point_id': state.selectedPickupPoint!.id,
         if (state.selectedPackageType != null) 'package_type_id': state.selectedPackageType!.id,
         'delivery_method': isPickup ? 'pickup_point' : 'home_delivery',
-        'payment_method': paymentMethod,
+        'payment_method': state.paymentMethod,
         'package_value': state.packageValue,
         'shipping_cost_payer': state.shippingCostPayer,
         'weight': state.weight,
@@ -361,6 +365,7 @@ class NewShipmentCubit extends Cubit<NewShipmentState> {
       receiverPhone: '',
       receiverAddress: '',
       packageValue: 0.0,
+      paymentMethod: 'prepaid',
       clearPricingQuote: true,
       clearError: true,
     ));
