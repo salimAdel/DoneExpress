@@ -6,8 +6,10 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 
 import 'firebase_options.dart';
+import 'core/services/app_update_service.dart';
 import 'core/services/notification_service.dart';
 import 'core/storage/local_cache_service.dart';
+import 'ui/features/update/widgets/optional_update_dialog.dart';
 import 'core/theme/app_theme.dart';
 import 'core/network/api_client.dart';
 import 'core/router/app_router.dart';
@@ -159,14 +161,19 @@ class DoneExpressApp extends StatefulWidget {
   State<DoneExpressApp> createState() => _DoneExpressAppState();
 }
 
-class _DoneExpressAppState extends State<DoneExpressApp> {
+class _DoneExpressAppState extends State<DoneExpressApp> with WidgetsBindingObserver {
   late final _router = createRouter(context.read<AuthCubit>());
+  bool _checkingUpdate = false;
+  bool _optionalUpdateShown = false;
+  DateTime? _lastUpdateCheck;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      _checkAppUpdate(force: true);
       final authCubit = context.read<AuthCubit>();
       if (authCubit.state.isAuthenticated && NotificationService().hasPendingPayload) {
         Future.delayed(const Duration(milliseconds: 120), () {
@@ -174,6 +181,57 @@ class _DoneExpressAppState extends State<DoneExpressApp> {
         });
       }
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkAppUpdate();
+    }
+  }
+
+  Future<void> _checkAppUpdate({bool force = false}) async {
+    if (_checkingUpdate || !mounted) return;
+    final currentPath = _router.routerDelegate.currentConfiguration.uri.path;
+    final onForceScreen = currentPath == '/force-update';
+    if (!force &&
+        !onForceScreen &&
+        _lastUpdateCheck != null &&
+        DateTime.now().difference(_lastUpdateCheck!) < const Duration(seconds: 20)) {
+      return;
+    }
+
+    _checkingUpdate = true;
+    try {
+      final result = await AppUpdateService().checkUpdate();
+      _lastUpdateCheck = DateTime.now();
+      if (!mounted) return;
+
+      if (result.isForceUpdate) {
+        if (!onForceScreen) {
+          _router.go('/force-update', extra: result);
+        }
+      } else if (onForceScreen) {
+        final authCubit = context.read<AuthCubit>();
+        _router.go(authCubit.state.isAuthenticated ? authCubit.state.homeRoute : '/login');
+      } else if (result.isOptionalUpdate && !_optionalUpdateShown) {
+        final ctx = rootNavigatorKey.currentContext;
+        if (ctx != null && ctx.mounted) {
+          _optionalUpdateShown = true;
+          OptionalUpdateDialog.show(ctx, result.config);
+        }
+      }
+    } catch (e) {
+      debugPrint('App update check error: $e');
+    } finally {
+      _checkingUpdate = false;
+    }
   }
 
   @override

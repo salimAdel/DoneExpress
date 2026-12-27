@@ -56,8 +56,16 @@ class _ShipmentLookupViewState extends State<ShipmentLookupView> {
     final s = vm.shipment;
 
     return Scaffold(
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+      appBar: AppBar(
+        title: Text(
+          AppStrings.t('استعلام ومسح الشحنات', 'Shipment Lookup & Scan'),
+          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16),
+        ),
+      ),
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -388,6 +396,7 @@ class _ShipmentLookupViewState extends State<ShipmentLookupView> {
             ],
           ],
         ),
+      ),
       ),
     );
   }

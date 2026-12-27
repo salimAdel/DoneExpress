@@ -1,28 +1,86 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/app_update_service.dart';
 import '../../../shared/widgets/app_button.dart';
+import '../../auth/cubits/auth_cubit.dart';
 
-class ForceUpdateView extends StatelessWidget {
+class ForceUpdateView extends StatefulWidget {
   final UpdateConfig? config;
+  final String? currentVersion;
 
-  const ForceUpdateView({super.key, this.config});
+  const ForceUpdateView({
+    super.key,
+    this.config,
+    this.currentVersion,
+  });
+
+  @override
+  State<ForceUpdateView> createState() => _ForceUpdateViewState();
+}
+
+class _ForceUpdateViewState extends State<ForceUpdateView> {
+  bool _rechecking = false;
 
   String _getStoreUrl() {
-    if (config != null) {
-      return AppUpdateService.getStoreUrl(config!);
+    if (widget.config != null) {
+      return AppUpdateService.getStoreUrl(widget.config!);
     }
     return Platform.isIOS
         ? 'https://apps.apple.com/app/id0000000000'
         : 'https://play.google.com/store/apps/details?id=com.doneexpress.app';
   }
 
+  Future<void> _openStore() async {
+    final url = _getStoreUrl();
+    final opened = await AppUpdateService.openStore(url);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'تعذر فتح رابط المتجر تلقائياً: $url',
+            style: GoogleFonts.cairo(),
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _recheck() async {
+    if (_rechecking) return;
+    setState(() => _rechecking = true);
+    try {
+      final result = await AppUpdateService().checkUpdate();
+      if (!mounted) return;
+      if (!result.isForceUpdate) {
+        final authCubit = context.read<AuthCubit>();
+        context.go(authCubit.state.isAuthenticated ? authCubit.state.homeRoute : '/login');
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'التحديث ما زال مطلوباً (الإصدار المطلوب: ${result.config.minRequiredVersion})',
+            style: GoogleFonts.cairo(),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _rechecking = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final notes = config?.releaseNotes.trim();
+    final notes = widget.config?.releaseNotes.trim();
+    final targetVer = widget.config?.latestVersion.isNotEmpty == true
+        ? widget.config!.latestVersion
+        : (widget.config?.minRequiredVersion ?? '');
 
     return PopScope(
       canPop: false,
@@ -42,7 +100,7 @@ class ForceUpdateView extends StatelessWidget {
                     width: 100,
                     height: 100,
                     decoration: BoxDecoration(
-                      color: AppColors.primary.withOpacity(0.12),
+                      color: AppColors.primary.withValues(alpha: 0.12),
                       shape: BoxShape.circle,
                     ),
                     padding: const EdgeInsets.all(20),
@@ -83,17 +141,19 @@ class ForceUpdateView extends StatelessWidget {
                 const SizedBox(height: 20),
 
                 // Version badge
-                if (config != null)
+                if (widget.config != null)
                   Center(
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                       decoration: BoxDecoration(
-                        color: AppColors.primary.withOpacity(0.1),
+                        color: AppColors.primary.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: AppColors.primary.withOpacity(0.3)),
+                        border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
                       ),
                       child: Text(
-                        'الإصدار الجديد: ${config!.latestVersion}',
+                        widget.currentVersion != null && widget.currentVersion!.isNotEmpty
+                            ? 'إصدارك الحالي: ${widget.currentVersion}  •  الإصدار المطلوب: $targetVer'
+                            : 'الإصدار الجديد: $targetVer',
                         style: GoogleFonts.cairo(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -152,12 +212,24 @@ class ForceUpdateView extends StatelessWidget {
                 AppButton(
                   text: 'تحديث التطبيق الآن',
                   icon: Icons.download_rounded,
-                  onPressed: () {
-                    final url = _getStoreUrl();
-                    AppUpdateService.openStore(url);
-                  },
+                  onPressed: _openStore,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: _rechecking ? null : _recheck,
+                  icon: _rechecking
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.refresh_rounded, size: 17),
+                  label: Text(
+                    'التحقق مرة أخرى',
+                    style: GoogleFonts.cairo(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                const SizedBox(height: 6),
               ],
             ),
           ),

@@ -122,6 +122,13 @@ GoRouter createRouter(AuthCubit authCubit) {
       GoRoute(
         path: '/force-update',
         builder: (context, state) {
+          if (state.extra is AppUpdateResult) {
+            final res = state.extra as AppUpdateResult;
+            return ForceUpdateView(
+              config: res.config,
+              currentVersion: res.currentVersion,
+            );
+          }
           final config = state.extra is UpdateConfig ? state.extra as UpdateConfig : null;
           return ForceUpdateView(config: config);
         },
