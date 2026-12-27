@@ -158,6 +158,15 @@ class OperationsHubView extends StatelessWidget {
                     color: Colors.green.shade700,
                     onTap: () => context.go('/ops/deliver'),
                   ),
+                if (user?.canActAsCourier == true && user?.isBranchEmployee == true)
+                  _buildActionCard(
+                    context,
+                    title: AppStrings.t('شحناتي للتوصيل (كمندوب)', 'My Assigned Deliveries'),
+                    subtitle: AppStrings.t('الشحنات المسندة لي، اتصال، OTP، وتعذر تسليم', 'Deliveries assigned to me, call, OTP & failed'),
+                    icon: Icons.delivery_dining_rounded,
+                    color: Colors.teal.shade600,
+                    onTap: () => context.push('/ops/my-deliveries'),
+                  ),
                 if (user?.permissions.canDeliver == true)
                   _buildActionCard(
                     context,

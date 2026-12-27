@@ -13,15 +13,23 @@ import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/qr_scanner_screen.dart';
 import '../../../shared/widgets/return_badge.dart';
+import '../../../shared/widgets/shelf_location_badge.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../auth/cubits/auth_cubit.dart';
 import '../widgets/failed_delivery_sheet.dart';
 import '../widgets/final_delivery_sheet.dart';
 
 /// Courier Tab 1: "My Deliveries" (شحناتي للتوصيل)
-/// Displays home_delivery shipments assigned to the logged-in courier in `ready_for_pickup`.
+/// Displays home_delivery shipments assigned to the logged-in courier or hybrid employee-courier.
 class CourierDeliveriesView extends StatefulWidget {
-  const CourierDeliveriesView({super.key});
+  final bool assignedToMe;
+  final bool showAppBar;
+
+  const CourierDeliveriesView({
+    super.key,
+    this.assignedToMe = true,
+    this.showAppBar = false,
+  });
 
   @override
   State<CourierDeliveriesView> createState() => _CourierDeliveriesViewState();
@@ -59,6 +67,7 @@ class _CourierDeliveriesViewState extends State<CourierDeliveriesView> {
     }
     try {
       final list = await context.read<OperationsRepository>().getReadyForDelivery(
+            assignedToMe: widget.assignedToMe,
             search: _searchCtrl.text.trim().isNotEmpty ? _searchCtrl.text.trim() : null,
           );
       if (!mounted) return;
@@ -185,7 +194,7 @@ class _CourierDeliveriesViewState extends State<CourierDeliveriesView> {
         ? (_shipments.first.financials?.currency ?? AppStrings.sar)
         : AppStrings.sar;
 
-    return RefreshIndicator(
+    final content = RefreshIndicator(
       onRefresh: _load,
       color: AppColors.primary,
       child: ListView(
@@ -360,6 +369,23 @@ class _CourierDeliveriesViewState extends State<CourierDeliveriesView> {
         ],
       ),
     );
+
+    if (!widget.showAppBar) {
+      return content;
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          AppStrings.t('شحناتي للتوصيل (كمندوب)', 'My Assigned Deliveries'),
+          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16),
+        ),
+        actions: [
+          IconButton(icon: const Icon(Icons.refresh_rounded), onPressed: _load),
+        ],
+      ),
+      body: content,
+    );
   }
 
   Widget _buildDeliveryCard(
@@ -408,6 +434,8 @@ class _CourierDeliveriesViewState extends State<CourierDeliveriesView> {
                         ),
                       ),
                       if (s.isReturn) const ReturnBadge(compact: true),
+                      if (s.shelf != null && s.shelf!.name.isNotEmpty)
+                        ShelfLocationBadge(shelf: s.shelf, compact: true),
                     ],
                   ),
                 ),

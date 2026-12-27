@@ -13,6 +13,7 @@ import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/return_badge.dart';
+import '../../../shared/widgets/shelf_location_badge.dart';
 import '../../../shared/widgets/authenticated_image.dart';
 import '../../../shared/widgets/inline_error_banner.dart';
 import '../../auth/cubits/auth_cubit.dart';
@@ -298,6 +299,14 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                         // 1. Hero Header Card (Waybill, Status, Order Ref)
                         _buildHeroHeader(shipment, isDark),
                         const SizedBox(height: 14),
+
+                        if (isEmployee && shipment.shelf != null && shipment.shelf!.name.isNotEmpty) ...[
+                          ShelfLocationBadge(
+                            shelf: shipment.shelf,
+                            pickupPointName: shipment.pickupPoint?.name ?? shipment.pickupPointName,
+                          ),
+                          const SizedBox(height: 14),
+                        ],
 
                         if (canCustomerEdit && shipment.isImport && !shipment.hasMerchantTracking) ...[
                           _buildMissingTrackingBanner(shipment, isDark),

@@ -6,6 +6,7 @@ import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../data/models/shipment_model.dart';
 import '../../../../data/repositories/operations_repository.dart';
+import '../../auth/cubits/auth_cubit.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/inline_error_banner.dart';
@@ -483,10 +484,71 @@ class _PrepareDeliverySheetState extends State<PrepareDeliverySheet> {
   }
 
   List<Widget> _buildCourierFields() {
+    final user = context.read<AuthViewModel>().user;
+    final myPartnerId = user?.partner?.id;
+    final canSelfAssign =
+        user?.canActAsCourier == true && myPartnerId != null && myPartnerId > 0;
+    final isAssignedToMe = canSelfAssign && _selectedCourierId == myPartnerId;
+
+    // Ensure the current hybrid employee-courier exists in the dropdown list if selected
+    final dropdownCouriers = List<Map<String, dynamic>>.from(_couriers);
+    if (canSelfAssign && !dropdownCouriers.any((c) => c['id'] == myPartnerId)) {
+      dropdownCouriers.insert(0, {
+        'id': myPartnerId,
+        'name': user!.partner?.name.isNotEmpty == true ? user.partner!.name : user.name,
+        'phone': user.partner?.phone ?? user.phone ?? '',
+        'is_employee_courier': true,
+      });
+    }
+
     return [
+      if (canSelfAssign) ...[
+        InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => setState(() => _selectedCourierId = myPartnerId),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: isAssignedToMe
+                  ? Colors.green.withValues(alpha: 0.14)
+                  : AppColors.primary.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isAssignedToMe
+                    ? Colors.green.shade600
+                    : AppColors.primary.withValues(alpha: 0.4),
+                width: isAssignedToMe ? 1.5 : 1,
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  isAssignedToMe ? Icons.check_circle_rounded : Icons.person_pin_circle_outlined,
+                  color: isAssignedToMe ? Colors.green.shade700 : AppColors.primary,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    isAssignedToMe
+                        ? AppStrings.t('تم اختيارك كمندوب التوصيل لهذه الشحنة ✓', 'Selected: Assign to myself ✓')
+                        : AppStrings.t('إسناد الشحنة لي (أنا المندوب)', 'Assign Shipment to Myself (Me as Courier)'),
+                    style: GoogleFonts.cairo(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: isAssignedToMe ? Colors.green.shade800 : AppColors.primary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
       if (_loadingCouriers)
         const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()))
-      else if (_couriers.isEmpty)
+      else if (dropdownCouriers.isEmpty)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Text(
@@ -497,22 +559,28 @@ class _PrepareDeliverySheetState extends State<PrepareDeliverySheet> {
       else
         DropdownButtonFormField<int>(
           isExpanded: true,
-          value: _selectedCourierId,
+          value: dropdownCouriers.any((c) => c['id'] == _selectedCourierId)
+              ? _selectedCourierId
+              : null,
           decoration: InputDecoration(
             labelText: AppStrings.t('مندوب التوصيل *', 'Delivery Courier *'),
             labelStyle: GoogleFonts.cairo(fontSize: 13),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
           ),
-          items: _couriers
-              .map((c) => DropdownMenuItem<int>(
-                    value: c['id'] as int?,
-                    child: Text(
-                      c['phone'] != null && c['phone'].toString().isNotEmpty
-                          ? '${c['name']} (${c['phone']})'
-                          : '${c['name'] ?? ''}',
-                      style: GoogleFonts.cairo(fontSize: 14),
-                    ),
-                  ))
+          items: dropdownCouriers
+              .map((c) {
+                final isMe = canSelfAssign && c['id'] == myPartnerId;
+                final baseName = '${c['name'] ?? ''}${isMe ? ' (${AppStrings.t('أنا', 'Me')})' : ''}';
+                final phone = c['phone']?.toString() ?? '';
+                return DropdownMenuItem<int>(
+                  value: c['id'] as int?,
+                  child: Text(
+                    phone.isNotEmpty ? '$baseName ($phone)' : baseName,
+                    style: GoogleFonts.cairo(fontSize: 14),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                );
+              })
               .toList(),
           onChanged: (val) => setState(() => _selectedCourierId = val),
         ),

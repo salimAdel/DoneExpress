@@ -309,6 +309,14 @@ GoRouter createRouter(AuthCubit authCubit) {
         },
       ),
       GoRoute(
+        path: '/ops/my-deliveries',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const CourierDeliveriesView(
+          assignedToMe: true,
+          showAppBar: true,
+        ),
+      ),
+      GoRoute(
         path: '/ops/custody',
         parentNavigatorKey: rootNavigatorKey,
         builder: (context, state) {

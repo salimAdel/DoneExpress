@@ -79,6 +79,7 @@ class UserModel {
   final String? role;
   final bool isHq;
   final bool isCourierFlag;
+  final bool canActAsCourierFlag;
   final String? courierPaymentType;
   final Map<String, dynamic>? pickupPoint;
   final String? lang;
@@ -97,6 +98,7 @@ class UserModel {
     this.role,
     this.isHq = false,
     this.isCourierFlag = false,
+    this.canActAsCourierFlag = false,
     this.courierPaymentType,
     this.pickupPoint,
     this.lang,
@@ -105,11 +107,15 @@ class UserModel {
     this.allowedBranches = const [],
   });
 
+  /// Pure courier mode (restricted 3-tab CourierScaffold).
   bool get isCourier =>
       isCourierFlag ||
       role?.toLowerCase() == 'courier' ||
       userType == 'courier' ||
       userType == 'driver';
+
+  /// True for both pure couriers and hybrid branch employees who also deliver as couriers.
+  bool get canActAsCourier => isCourier || canActAsCourierFlag;
 
   bool get isEmployee =>
       isCourier ||
@@ -227,10 +233,18 @@ class UserModel {
 
     final rawRole = userMap['role'] ?? json['role'];
     final rawIsHq = userMap['is_hq'] ?? userMap['isHq'] ?? json['is_hq'] ?? json['isHq'];
-    final rawIsCourier = userMap['is_courier'] ??
+    final rawIsCourier = userMap['is_courier_only'] ??
+        userMap['isCourierOnly'] ??
+        json['is_courier_only'] ??
+        json['isCourierOnly'] ??
+        userMap['is_courier'] ??
         userMap['isCourier'] ??
         json['is_courier'] ??
         json['isCourier'];
+    final rawCanActAsCourier = userMap['can_act_as_courier'] ??
+        userMap['canActAsCourier'] ??
+        json['can_act_as_courier'] ??
+        json['canActAsCourier'];
     final rawCourierPaymentType = userMap['courier_payment_type'] ??
         userMap['courierPaymentType'] ??
         json['courier_payment_type'] ??
@@ -269,6 +283,7 @@ class UserModel {
       role: rawRole is String && rawRole.isNotEmpty ? rawRole : null,
       isHq: rawIsHq == true,
       isCourierFlag: rawIsCourier == true,
+      canActAsCourierFlag: rawCanActAsCourier == true,
       courierPaymentType:
           rawCourierPaymentType is String && rawCourierPaymentType.isNotEmpty
               ? rawCourierPaymentType
@@ -301,6 +316,7 @@ class UserModel {
     String? role,
     bool? isHq,
     bool? isCourierFlag,
+    bool? canActAsCourierFlag,
     String? courierPaymentType,
     Map<String, dynamic>? pickupPoint,
     String? lang,
@@ -319,6 +335,7 @@ class UserModel {
       role: role ?? this.role,
       isHq: isHq ?? this.isHq,
       isCourierFlag: isCourierFlag ?? this.isCourierFlag,
+      canActAsCourierFlag: canActAsCourierFlag ?? this.canActAsCourierFlag,
       courierPaymentType: courierPaymentType ?? this.courierPaymentType,
       pickupPoint: pickupPoint ?? this.pickupPoint,
       lang: lang ?? this.lang,
@@ -339,6 +356,8 @@ class UserModel {
     'role': role,
     'is_hq': isHq,
     'is_courier': isCourier,
+    'is_courier_only': isCourier,
+    'can_act_as_courier': canActAsCourier,
     'courier_payment_type': courierPaymentType,
     'pickup_point': pickupPoint,
     'lang': lang,

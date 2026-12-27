@@ -57,6 +57,50 @@ void main() {
       expect(user.canPrepareDeliveryForShipment(readyShipment), isFalse);
     });
 
+    test('UserModel distinguishes hybrid employee-courier from pure courier', () {
+      final hybrid = UserModel.fromJson({
+        'id': 20,
+        'name': 'سالم موظف ومندوب',
+        'login': 'salim_hybrid',
+        'user_type': 'employee',
+        'role': 'branch_user',
+        'is_hq': false,
+        'is_courier': false,
+        'is_courier_only': false,
+        'can_act_as_courier': true,
+        'courier_payment_type': 'commission',
+        'permissions': {
+          'can_receive': true,
+          'can_deliver': true,
+          'can_report_failed_delivery': true,
+          'can_view_custody': true,
+          'can_view_commissions': true,
+          'can_manage_shelves': true,
+        },
+        'active_branch': {'id': 2, 'name': 'شرورة', 'code': 'SH'},
+      });
+
+      expect(hybrid.isCourier, isFalse);
+      expect(hybrid.isBranchEmployee, isTrue);
+      expect(hybrid.canActAsCourier, isTrue);
+      expect(hybrid.homeRoute, '/ops/hub');
+      expect(hybrid.permissions.canManageShelves, isTrue);
+      expect(hybrid.permissions.canViewCommissions, isTrue);
+
+      final warehouseShipment = ShipmentModel.fromJson({
+        'id': 11,
+        'name': 'DN021100',
+        'state': 'warehouse',
+        'delivery_method': 'home_delivery',
+        'current_branch': {'id': 2, 'name': 'شرورة', 'code': 'SH'},
+        'shelf': {'id': 5, 'name': 'A-03', 'shelf_number': '03', 'code': 'SHF-A03'},
+      }, isOps: true);
+
+      expect(hybrid.canPrepareDeliveryForShipment(warehouseShipment), isTrue);
+      expect(warehouseShipment.shelf?.name, 'A-03');
+      expect(warehouseShipment.shelf?.code, 'SHF-A03');
+    });
+
     test('DeliveryCollectionModel parses breakdown and resubmission flags', () {
       final col = DeliveryCollectionModel.fromJson({
         'id': 14,

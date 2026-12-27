@@ -8,11 +8,13 @@ import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/branch_search_picker.dart';
 import '../../../shared/widgets/return_badge.dart';
+import '../../../shared/widgets/shelf_location_badge.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/qr_scanner_screen.dart';
 import '../../auth/cubits/auth_cubit.dart';
 import '../view_models/delivery_view_model.dart';
 import '../widgets/final_delivery_sheet.dart';
+import 'courier_deliveries_view.dart';
 
 class BranchDeliveryView extends StatefulWidget {
   const BranchDeliveryView({super.key});
@@ -24,6 +26,7 @@ class BranchDeliveryView extends StatefulWidget {
 class _BranchDeliveryViewState extends State<BranchDeliveryView> {
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _notesController = TextEditingController();
+  int _deliveryModeTab = 0; // 0 = Branch Handover, 1 = My Assigned Deliveries (Hybrid Employee-Courier)
 
   @override
   void initState() {
@@ -62,6 +65,7 @@ class _BranchDeliveryViewState extends State<BranchDeliveryView> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final vm = context.watch<DeliveryViewModel>();
     final user = context.watch<AuthViewModel>().user;
+    final isHybridCourier = user?.isBranchEmployee == true && user?.canActAsCourier == true;
     final s = vm.shipment;
     final canDeliver = s != null && (user?.canDeliverShipment(s) == true);
     final codAmount = (s?.isReturn == true) ? 0.0 : (s?.financials?.codAmount ?? 0.0);
@@ -69,7 +73,78 @@ class _BranchDeliveryViewState extends State<BranchDeliveryView> {
     final hasCod = codAmount > 0;
 
     return Scaffold(
-      body: SingleChildScrollView(
+      body: Column(
+        children: [
+          if (isHybridCourier)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: isDark ? AppColors.darkCard : const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => setState(() => _deliveryModeTab = 0),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          padding: const EdgeInsets.symmetric(vertical: 9),
+                          decoration: BoxDecoration(
+                            color: _deliveryModeTab == 0 ? AppColors.primary : Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            AppStrings.t('تسليم شحنات الفرع', 'Branch Handover'),
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.cairo(
+                              fontSize: 12,
+                              fontWeight: _deliveryModeTab == 0 ? FontWeight.w800 : FontWeight.w600,
+                              color: _deliveryModeTab == 0
+                                  ? Colors.white
+                                  : (isDark ? Colors.white70 : const Color(0xFF475569)),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => setState(() => _deliveryModeTab = 1),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          padding: const EdgeInsets.symmetric(vertical: 9),
+                          decoration: BoxDecoration(
+                            color: _deliveryModeTab == 1 ? AppColors.primary : Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            AppStrings.t('شحناتي للتوصيل (كمندوب)', 'My Deliveries'),
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.cairo(
+                              fontSize: 12,
+                              fontWeight: _deliveryModeTab == 1 ? FontWeight.w800 : FontWeight.w600,
+                              color: _deliveryModeTab == 1
+                                  ? Colors.white
+                                  : (isDark ? Colors.white70 : const Color(0xFF475569)),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          Expanded(
+            child: (isHybridCourier && _deliveryModeTab == 1)
+                ? const CourierDeliveriesView(assignedToMe: true)
+                : SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -190,6 +265,13 @@ class _BranchDeliveryViewState extends State<BranchDeliveryView> {
                         StatusBadge(status: s.status, label: s.statusLabel),
                       ],
                     ),
+                    if (s.shelf != null && s.shelf!.name.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      ShelfLocationBadge(
+                        shelf: s.shelf,
+                        pickupPointName: s.pickupPoint?.name ?? s.pickupPointName,
+                      ),
+                    ],
                     const Divider(height: 20),
 
                     // Receiver Info
@@ -389,6 +471,10 @@ class _BranchDeliveryViewState extends State<BranchDeliveryView> {
                                     item.pickupPointName!,
                                     style: GoogleFonts.cairo(fontSize: 11, color: Colors.grey),
                                   ),
+                                if (item.shelf != null && item.shelf!.name.isNotEmpty) ...[
+                                  const SizedBox(height: 5),
+                                  ShelfLocationBadge(shelf: item.shelf, compact: true),
+                                ],
                               ],
                             ),
                           ),
@@ -400,6 +486,9 @@ class _BranchDeliveryViewState extends State<BranchDeliveryView> {
             ],
           ],
         ),
+      ),
+          ),
+        ],
       ),
     );
   }

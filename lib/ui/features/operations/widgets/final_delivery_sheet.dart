@@ -14,6 +14,7 @@ import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/inline_error_banner.dart';
 import '../../../shared/widgets/return_badge.dart';
+import '../../../shared/widgets/shelf_location_badge.dart';
 
 /// Unified Final Delivery Bottom Sheet supporting:
 ///   1. Mandatory 6-digit receiver OTP code + SMS resend cooldown (exempt for 3PL)
@@ -345,6 +346,7 @@ class _FinalDeliverySheetState extends State<FinalDeliverySheet> {
                     ),
                     Wrap(
                       spacing: 6,
+                      runSpacing: 4,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
@@ -356,6 +358,8 @@ class _FinalDeliverySheetState extends State<FinalDeliverySheet> {
                           ),
                         ),
                         if (s.isReturn) const ReturnBadge(compact: true),
+                        if (s.shelf != null && s.shelf!.name.isNotEmpty)
+                          ShelfLocationBadge(shelf: s.shelf, compact: true),
                       ],
                     ),
                   ],

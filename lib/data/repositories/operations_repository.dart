@@ -120,11 +120,13 @@ class OperationsRepository {
   Future<List<ShipmentModel>> getReadyForDelivery({
     int? branchId,
     int? pickupPointId,
+    bool assignedToMe = false,
     String? search,
   }) =>
       _service.getReadyForDelivery(
         branchId: branchId,
         pickupPointId: pickupPointId,
+        assignedToMe: assignedToMe,
         search: search,
       );
 

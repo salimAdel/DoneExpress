@@ -46,6 +46,7 @@ class _CustodyViewState extends State<CustodyView> {
     final user = context.read<AuthViewModel>().user;
     return widget.isCourierShell ||
         user?.isCourier == true ||
+        user?.canActAsCourier == true ||
         user?.permissions.canViewCommissions == true;
   }
 

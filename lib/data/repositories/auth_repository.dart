@@ -173,9 +173,13 @@ class AuthRepository {
           ? (opsData['user_type'] as String).toLowerCase()
           : user.userType;
       final isHq = (opsData['is_hq'] ?? opsData['isHq']) == true;
-      final isCourierFlag = (opsData['is_courier'] ?? opsData['isCourier']) == true ||
+      final isCourierFlag =
+          (opsData['is_courier_only'] ?? opsData['isCourierOnly'] ?? opsData['is_courier'] ?? opsData['isCourier']) == true ||
           role?.toLowerCase() == 'courier' ||
           opsUserType == 'courier';
+      final canActAsCourierFlag =
+          (opsData['can_act_as_courier'] ?? opsData['canActAsCourier']) == true ||
+          isCourierFlag;
       final courierPaymentType =
           opsData['courier_payment_type'] is String &&
                   (opsData['courier_payment_type'] as String).isNotEmpty
@@ -205,6 +209,7 @@ class AuthRepository {
         role: role,
         isHq: isHq,
         isCourierFlag: isCourierFlag,
+        canActAsCourierFlag: canActAsCourierFlag,
         courierPaymentType: courierPaymentType,
         pickupPoint: pickupPoint,
         permissions: permissions,

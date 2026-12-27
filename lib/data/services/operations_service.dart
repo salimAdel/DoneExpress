@@ -680,11 +680,13 @@ class OperationsService {
   Future<List<ShipmentModel>> getReadyForDelivery({
     int? branchId,
     int? pickupPointId,
+    bool assignedToMe = false,
     String? search,
   }) async {
     final query = <String, String>{};
     if (branchId != null) query['branch_id'] = branchId.toString();
     if (pickupPointId != null) query['pickup_point_id'] = pickupPointId.toString();
+    if (assignedToMe) query['assigned_to_me'] = '1';
     if (search != null && search.trim().isNotEmpty) query['search'] = search.trim();
     final res = await _apiClient.get(
       '/api/v1/ops/shipments/ready-for-delivery',
