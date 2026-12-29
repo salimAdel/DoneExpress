@@ -370,7 +370,7 @@ class _TripDetailsViewState extends State<TripDetailsView> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      line.trackingNumber,
+                      line.displayWaybill,
                       style: GoogleFonts.cairo(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
@@ -380,6 +380,14 @@ class _TripDetailsViewState extends State<TripDetailsView> {
                     if (line.isReturn) const ReturnBadge(compact: true),
                   ],
                 ),
+                if (line.externalTrackingNumber != null)
+                  Text(
+                    '${AppStrings.t('رقم تتبع المتجر:', 'Merchant Tracking:')} ${line.externalTrackingNumber}',
+                    style: GoogleFonts.cairo(
+                      fontSize: 10.5,
+                      color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
+                    ),
+                  ),
                 Text(
                   '${AppStrings.t('المستلم:', 'Receiver:')} ${line.receiverName.isNotEmpty ? line.receiverName : AppStrings.t('غير محدد', 'Unspecified')} | ${line.weight} ${AppStrings.t('كجم', 'kg')}',
                   style: GoogleFonts.cairo(

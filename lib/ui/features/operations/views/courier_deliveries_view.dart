@@ -426,7 +426,7 @@ class _CourierDeliveriesViewState extends State<CourierDeliveriesView> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
-                        s.trackingNumber,
+                        s.displayWaybill,
                         style: GoogleFonts.cairo(
                           fontSize: 15,
                           fontWeight: FontWeight.w900,

@@ -132,7 +132,7 @@ class _ShipmentLookupViewState extends State<ShipmentLookupView> {
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text(
-                                s.trackingNumber,
+                                s.displayWaybill,
                                 style: GoogleFonts.cairo(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w900,

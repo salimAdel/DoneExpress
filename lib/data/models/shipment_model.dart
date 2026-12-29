@@ -155,6 +155,20 @@ class ShipmentModel {
         _legacyContentDescription = contentDescription;
 
   // Getters for convenient UI access
+  /// Always returns the official DoneExpress waybill number (e.g. DN021027, RET-...),
+  /// falling back to trackingNumber only if name is absent.
+  String get displayWaybill => name.trim().isNotEmpty ? name.trim() : trackingNumber.trim();
+
+  /// Returns the external merchant/carrier tracking number (e.g. SHEIN / Amazon / AliExpress)
+  /// only when present and different from the DoneExpress waybill number.
+  String? get externalTrackingNumber {
+    final m = (merchantTrackingNumber ?? '').trim();
+    if (m.isNotEmpty && m != displayWaybill) return m;
+    final t = trackingNumber.trim();
+    if (t.isNotEmpty && t != displayWaybill) return t;
+    return null;
+  }
+
   String? get branchName => destinationBranch?.name ?? _legacyBranchName;
   String? get pickupPointName => pickupPoint?.name ?? _legacyPickupPointName;
   double get weight => package?.weight ?? _legacyWeight;

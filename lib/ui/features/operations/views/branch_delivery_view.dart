@@ -250,7 +250,7 @@ class _BranchDeliveryViewState extends State<BranchDeliveryView> {
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text(
-                                s.trackingNumber,
+                                s.displayWaybill,
                                 style: GoogleFonts.cairo(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w900,
@@ -454,7 +454,7 @@ class _BranchDeliveryViewState extends State<BranchDeliveryView> {
                                   crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
                                     Text(
-                                      item.trackingNumber,
+                                      item.displayWaybill,
                                       style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.primary),
                                     ),
                                     if (item.isReturn) const ReturnBadge(compact: true),

@@ -258,7 +258,7 @@ class _DashboardViewState extends State<DashboardView> {
                     return AppCard(
                       padding: const EdgeInsets.all(14),
                       onTap: () {
-                        final target = item.trackingNumber.isNotEmpty ? item.trackingNumber : item.name;
+                        final target = item.displayWaybill;
                         context.push('/shipment-details/${Uri.encodeComponent(target)}');
                       },
                       child: Column(
@@ -272,7 +272,7 @@ class _DashboardViewState extends State<DashboardView> {
                                   children: [
                                     Flexible(
                                       child: Text(
-                                        item.trackingNumber,
+                                        item.displayWaybill,
                                         overflow: TextOverflow.ellipsis,
                                         style: GoogleFonts.cairo(
                                           fontSize: 14,
@@ -288,7 +288,7 @@ class _DashboardViewState extends State<DashboardView> {
                                       padding: EdgeInsets.zero,
                                       constraints: const BoxConstraints(),
                                       onPressed: () {
-                                        Clipboard.setData(ClipboardData(text: item.trackingNumber));
+                                        Clipboard.setData(ClipboardData(text: item.displayWaybill));
                                         ScaffoldMessenger.of(context).showSnackBar(
                                           SnackBar(content: Text(AppStrings.copySuccess), duration: const Duration(seconds: 1)),
                                         );

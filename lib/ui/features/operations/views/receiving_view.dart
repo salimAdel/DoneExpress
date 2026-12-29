@@ -156,7 +156,7 @@ class _ReceivingViewState extends State<ReceivingView> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '${AppStrings.t('رقم الشحنة:', 'Tracking #:')} ${shipment.trackingNumber}',
+                      '${AppStrings.t('رقم الشحنة:', 'Tracking #:')} ${shipment.displayWaybill}',
                       style: GoogleFonts.cairo(fontSize: 13, color: AppColors.primary, fontWeight: FontWeight.w700),
                     ),
                     const Divider(height: 24),
@@ -954,7 +954,7 @@ class _ReceivingViewState extends State<ReceivingView> {
                   children: [
                     Flexible(
                       child: Text(
-                        s.trackingNumber,
+                        s.displayWaybill,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.cairo(

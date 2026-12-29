@@ -131,6 +131,7 @@ class TripLineModel {
   final int shipmentId;
   final String trackingNumber;
   final String name;
+  final String merchantTrackingNumber;
   final String receiverName;
   final String receiverPhone;
   final String destinationBranch;
@@ -147,6 +148,7 @@ class TripLineModel {
     required this.shipmentId,
     required this.trackingNumber,
     required this.name,
+    this.merchantTrackingNumber = '',
     this.receiverName = '',
     this.receiverPhone = '',
     this.destinationBranch = '',
@@ -160,10 +162,19 @@ class TripLineModel {
   });
 
   bool get isUnloaded => receivedConfirmed || lineState == 'unloaded';
+  String get displayWaybill => name.trim().isNotEmpty ? name.trim() : trackingNumber.trim();
+  String? get externalTrackingNumber {
+    final m = merchantTrackingNumber.trim();
+    if (m.isNotEmpty && m != displayWaybill) return m;
+    final t = trackingNumber.trim();
+    if (t.isNotEmpty && t != displayWaybill) return t;
+    return null;
+  }
 
   factory TripLineModel.fromJson(Map<String, dynamic> json) {
     final nameStr = parseString(json['name']);
     final trackingStr = parseStringOrNull(json['tracking_number']) ?? nameStr;
+    final merchantStr = parseString(json['merchant_tracking_number']);
     final isRet = json['is_return'] == true ||
         nameStr.toUpperCase().startsWith('RET-') ||
         trackingStr.toUpperCase().startsWith('RET-');
@@ -172,6 +183,7 @@ class TripLineModel {
       shipmentId: json['shipment_id'] is int ? json['shipment_id'] : int.tryParse(json['shipment_id']?.toString() ?? '') ?? 0,
       trackingNumber: trackingStr,
       name: nameStr,
+      merchantTrackingNumber: merchantStr,
       receiverName: parseString(json['receiver_name']),
       receiverPhone: parseString(json['receiver_phone']),
       destinationBranch: parseString(json['destination_branch']),

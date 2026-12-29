@@ -213,7 +213,7 @@ class _ShipmentsListViewState extends State<ShipmentsListView> {
                               return AppCard(
                                 padding: const EdgeInsets.all(14),
                                 onTap: () {
-                                  final target = item.trackingNumber.isNotEmpty ? item.trackingNumber : item.name;
+                                  final target = item.displayWaybill;
                                   context.push('/shipment-details/${Uri.encodeComponent(target)}');
                                 },
                                 child: Column(
@@ -227,7 +227,7 @@ class _ShipmentsListViewState extends State<ShipmentsListView> {
                                             children: [
                                               Flexible(
                                                 child: Text(
-                                                  item.trackingNumber,
+                                                  item.displayWaybill,
                                                   maxLines: 1,
                                                   overflow: TextOverflow.ellipsis,
                                                   style: GoogleFonts.cairo(
@@ -247,7 +247,7 @@ class _ShipmentsListViewState extends State<ShipmentsListView> {
                                               padding: EdgeInsets.zero,
                                               constraints: const BoxConstraints(),
                                               onPressed: () {
-                                                Clipboard.setData(ClipboardData(text: item.trackingNumber));
+                                                Clipboard.setData(ClipboardData(text: item.displayWaybill));
                                                 ScaffoldMessenger.of(context).showSnackBar(
                                                   SnackBar(
                                                     content: Text(AppStrings.copySuccess),
@@ -263,6 +263,19 @@ class _ShipmentsListViewState extends State<ShipmentsListView> {
                                         StatusBadge(status: item.status, label: item.statusLabel),
                                       ],
                                     ),
+                                    if (item.externalTrackingNumber != null) ...[
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        '${AppStrings.t('رقم تتبع المتجر:', 'Merchant Tracking:')} ${item.externalTrackingNumber}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: GoogleFonts.cairo(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
+                                        ),
+                                      ),
+                                    ],
                                     if (!isEmployee && item.isImport && item.canEdit && !item.hasMerchantTracking) ...[
                                       const SizedBox(height: 8),
                                       Container(

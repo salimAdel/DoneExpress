@@ -703,7 +703,7 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                       children: [
                         Flexible(
                           child: Text(
-                            shipment.trackingNumber,
+                            shipment.displayWaybill,
                             style: GoogleFonts.cairo(
                               fontSize: 18,
                               fontWeight: FontWeight.w900,
@@ -716,15 +716,16 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                           color: AppColors.primary,
                           padding: const EdgeInsets.symmetric(horizontal: 6),
                           constraints: const BoxConstraints(),
-                          onPressed: () => _copyToClipboard(shipment.trackingNumber, AppStrings.copySuccess),
+                          onPressed: () => _copyToClipboard(shipment.displayWaybill, AppStrings.copySuccess),
                         ),
                       ],
                     ),
-                    if (shipment.name != shipment.trackingNumber && shipment.name.isNotEmpty)
+                    if (shipment.externalTrackingNumber != null)
                       Text(
-                        'كود الشحنة: ${shipment.name}',
+                        '${AppStrings.t('رقم تتبع المتجر:', 'Merchant Tracking:')} ${shipment.externalTrackingNumber}',
                         style: GoogleFonts.cairo(
-                          fontSize: 11,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
                           color: isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
                         ),
                       ),
