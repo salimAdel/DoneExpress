@@ -6,7 +6,9 @@ import '../../../../data/repositories/operations_repository.dart';
 
 class ReceivingState {
   final bool isLoading;
+  final bool isReceiving;
   final String? errorMessage;
+  final String? listErrorMessage;
   final List<ShipmentModel> shipments;
   final List<PackageTypeModel> packageTypes;
   final List<Map<String, dynamic>> handlingAlerts;
@@ -20,7 +22,9 @@ class ReceivingState {
 
   const ReceivingState({
     this.isLoading = false,
+    this.isReceiving = false,
     this.errorMessage,
+    this.listErrorMessage,
     this.shipments = const [],
     this.packageTypes = const [],
     this.handlingAlerts = const [],
@@ -35,8 +39,11 @@ class ReceivingState {
 
   ReceivingState copyWith({
     bool? isLoading,
+    bool? isReceiving,
     String? errorMessage,
     bool clearError = false,
+    String? listErrorMessage,
+    bool clearListError = false,
     List<ShipmentModel>? shipments,
     List<PackageTypeModel>? packageTypes,
     List<Map<String, dynamic>>? handlingAlerts,
@@ -53,7 +60,9 @@ class ReceivingState {
   }) {
     return ReceivingState(
       isLoading: isLoading ?? this.isLoading,
+      isReceiving: isReceiving ?? this.isReceiving,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      listErrorMessage: clearListError ? null : (listErrorMessage ?? this.listErrorMessage),
       shipments: shipments ?? this.shipments,
       packageTypes: packageTypes ?? this.packageTypes,
       handlingAlerts: handlingAlerts ?? this.handlingAlerts,
@@ -76,7 +85,9 @@ class ReceivingCubit extends Cubit<ReceivingState> {
         super(const ReceivingState());
 
   bool get isLoading => state.isLoading;
+  bool get isReceiving => state.isReceiving;
   String? get errorMessage => state.errorMessage;
+  String? get listErrorMessage => state.listErrorMessage;
   List<ShipmentModel> get shipments => state.shipments;
   List<PackageTypeModel> get packageTypes => state.packageTypes;
   List<Map<String, dynamic>> get handlingAlerts => state.handlingAlerts;
@@ -129,7 +140,7 @@ class ReceivingCubit extends Cubit<ReceivingState> {
 
   Future<void> loadPendingShipments({bool showLoader = true}) async {
     if (showLoader) {
-      emit(state.copyWith(isLoading: true, clearError: true));
+      emit(state.copyWith(isLoading: true, clearError: true, clearListError: true));
     }
 
     try {
@@ -138,9 +149,15 @@ class ReceivingCubit extends Cubit<ReceivingState> {
         isImport: state.filterIsImport,
         search: state.searchQuery.isNotEmpty ? state.searchQuery : null,
       );
-      emit(state.copyWith(shipments: list, isLoading: false, clearError: true));
+      emit(state.copyWith(
+        shipments: list,
+        isLoading: false,
+        clearError: true,
+        clearListError: true,
+      ));
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      emit(state.copyWith(isLoading: false, errorMessage: msg, listErrorMessage: msg));
     }
   }
 
@@ -180,8 +197,8 @@ class ReceivingCubit extends Cubit<ReceivingState> {
     String? pickupPhotoBase64,
     String? pickupPhotoFilename,
   }) async {
-    if (state.isLoading) return false;
-    emit(state.copyWith(isLoading: true, clearError: true));
+    if (state.isReceiving) return false;
+    emit(state.copyWith(isReceiving: true, clearError: true));
 
     try {
       await _repository.receiveShipment(
@@ -196,10 +213,12 @@ class ReceivingCubit extends Cubit<ReceivingState> {
         pickupPhotoBase64: pickupPhotoBase64,
         pickupPhotoFilename: pickupPhotoFilename,
       );
+      emit(state.copyWith(isReceiving: false, clearError: true));
       await loadPendingShipments(showLoader: false);
       return true;
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      emit(state.copyWith(isReceiving: false, errorMessage: msg));
       return false;
     }
   }

@@ -114,6 +114,44 @@ class ApiClient {
     return _handleResponse(response);
   }
 
+  Future<Uint8List> getBytes(
+    String endpoint, {
+    Map<String, String>? queryParams,
+    String? customBase,
+    String accept = 'application/pdf, */*',
+  }) async {
+    final base = customBase ?? await LocalStorage.getBaseUrl();
+    var uri = _buildUri(base, endpoint);
+    if (queryParams != null && queryParams.isNotEmpty) {
+      uri = uri.replace(queryParameters: queryParams);
+    }
+
+    final isOpsEndpoint = endpoint.contains('/api/v1/ops/');
+    final headers = await _buildHeaders(includeBranchHeader: isOpsEndpoint);
+    headers['Accept'] = accept;
+    final response = await _sendRequest(
+      () => http.get(uri, headers: headers).timeout(const Duration(seconds: 45)),
+    );
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final bytes = response.bodyBytes;
+      final contentType = (response.headers['content-type'] ?? '').toLowerCase();
+      if (bytes.isEmpty) {
+        throw ApiException(
+          AppStrings.t('ملف البوليصة فارغ من الخادم', 'Empty waybill file returned by server'),
+          response.statusCode,
+        );
+      }
+      if (contentType.contains('application/json')) {
+        _handleResponse(response);
+      }
+      return bytes;
+    }
+
+    _handleResponse(response);
+    throw ApiException('فشل تحميل الملف (${response.statusCode})', response.statusCode);
+  }
+
   dynamic handleResponse(http.Response response) => _handleResponse(response);
 
   dynamic _handleResponse(http.Response response) {

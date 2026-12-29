@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/services/waybill_print_service.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_text_field.dart';
@@ -160,12 +161,13 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
                         : AppStrings.t('طلب العميل إلغاء الشحنة', 'Customer requested cancellation'),
                   );
               if (mounted) {
+                final errMsg = context.read<ShipmentsViewModel>().errorMessage;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
                       success
                           ? AppStrings.t('تم إلغاء الشحنة بنجاح', 'Shipment cancelled successfully')
-                          : AppStrings.t('تعذر إلغاء الشحنة', 'Failed to cancel shipment'),
+                          : (errMsg ?? AppStrings.t('تعذر إلغاء الشحنة', 'Failed to cancel shipment')),
                       style: GoogleFonts.cairo(),
                     ),
                     backgroundColor: success ? AppColors.success : AppColors.error,
@@ -241,19 +243,32 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
             tooltip: AppStrings.t('تحديث البيانات', 'Refresh Data'),
             onPressed: _loadDetails,
           ),
-          if (shipment != null)
+          if (shipment != null) ...[
+            IconButton(
+              icon: const Icon(Icons.print_outlined),
+              tooltip: AppStrings.t('طباعة البوليصة', 'Print Waybill'),
+              onPressed: () {
+                final waybill = shipment.name.isNotEmpty ? shipment.name : shipment.trackingNumber;
+                WaybillPrintService.printWaybill(
+                  context,
+                  trackingOrName: waybill,
+                  isEmployee: isEmployee,
+                );
+              },
+            ),
             IconButton(
               icon: const Icon(Icons.share_outlined),
               tooltip: AppStrings.t('مشاركة رقم التتبع', 'Share Tracking Number'),
               onPressed: () {
                 final summary = '${AppStrings.t('تفاصيل شحنة دَن إكسبرس:', 'DoneExpress Shipment Details:')}\n'
-                    '${AppStrings.t('رقم البوليصة:', 'Waybill:')} ${shipment.trackingNumber}\n'
+                    '${AppStrings.t('رقم البوليصة:', 'Waybill:')} ${shipment.displayWaybill}\n'
                     '${AppStrings.t('الحالة:', 'Status:')} ${shipment.statusLabel}\n'
                     '${AppStrings.t('المستلم:', 'Recipient:')} ${shipment.receiver?.name ?? "-"}\n'
                     '${AppStrings.t('الوجهة:', 'Destination:')} ${shipment.branchName ?? "-"}';
                 _copyToClipboard(summary, AppStrings.t('تم نسخ ملخص الشحنة', 'Shipment summary copied'));
               },
             ),
+          ],
         ],
       ),
       body: RefreshIndicator(
@@ -1761,6 +1776,44 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
           ),
           const SizedBox(height: 10),
         ],
+        // Print & Share Waybill PDF row (available for every shipment)
+        Row(
+          children: [
+            Expanded(
+              flex: 3,
+              child: AppButton(
+                text: AppStrings.t('طباعة البوليصة', 'Print Waybill'),
+                icon: Icons.print_rounded,
+                onPressed: () {
+                  final waybill = shipment.name.isNotEmpty ? shipment.name : shipment.trackingNumber;
+                  WaybillPrintService.printWaybill(
+                    context,
+                    trackingOrName: waybill,
+                    isEmployee: isEmployee,
+                  );
+                },
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 2,
+              child: AppButton(
+                text: AppStrings.t('مشاركة PDF', 'Share PDF'),
+                isOutlined: true,
+                icon: Icons.picture_as_pdf_outlined,
+                onPressed: () {
+                  final waybill = shipment.name.isNotEmpty ? shipment.name : shipment.trackingNumber;
+                  WaybillPrintService.shareWaybill(
+                    context,
+                    trackingOrName: waybill,
+                    isEmployee: isEmployee,
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
         // Track button
         AppButton(
           text: 'تتبع الشحنة بالتفصيل',
@@ -2023,6 +2076,8 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
 
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
       isScrollControlled: true,
       backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
       shape: const RoundedRectangleBorder(
@@ -2499,6 +2554,8 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
 
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
       isScrollControlled: true,
       backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
       shape: const RoundedRectangleBorder(
@@ -2961,6 +3018,17 @@ class _ShipmentDetailsViewState extends State<ShipmentDetailsView> {
           TextButton(
             onPressed: () => Navigator.pop(dialogCtx),
             child: Text(AppStrings.t('إغلاق', 'Close'), style: GoogleFonts.cairo()),
+          ),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.print_rounded, size: 16),
+            label: Text(AppStrings.t('طباعة البوليصة', 'Print Waybill'), style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+            onPressed: () {
+              WaybillPrintService.printWaybill(
+                context,
+                trackingOrName: retWaybill,
+                isEmployee: false,
+              );
+            },
           ),
           ElevatedButton(
             onPressed: () {

@@ -12,6 +12,8 @@ class OptionalUpdateDialog extends StatelessWidget {
   static Future<void> show(BuildContext context, UpdateConfig config) {
     return showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => OptionalUpdateDialog(config: config),

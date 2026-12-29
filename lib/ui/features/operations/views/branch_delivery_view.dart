@@ -11,6 +11,7 @@ import '../../../shared/widgets/return_badge.dart';
 import '../../../shared/widgets/shelf_location_badge.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/qr_scanner_screen.dart';
+import '../../../shared/widgets/inline_error_banner.dart';
 import '../../auth/cubits/auth_cubit.dart';
 import '../view_models/delivery_view_model.dart';
 import '../widgets/final_delivery_sheet.dart';
@@ -220,19 +221,16 @@ class _BranchDeliveryViewState extends State<BranchDeliveryView> {
             ],
             const SizedBox(height: 4),
 
+            if (vm.errorMessage != null && !vm.isLoading) ...[
+              InlineErrorBanner(
+                message: vm.errorMessage!,
+                onDismiss: () => vm.dismissError(),
+              ),
+              const SizedBox(height: 12),
+            ],
+
             if (vm.isLoading)
               const Center(child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator()))
-            else if (vm.errorMessage != null)
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    vm.errorMessage!,
-                    style: GoogleFonts.cairo(color: AppColors.error, fontWeight: FontWeight.bold),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              )
             else if (s != null) ...[
               // Shipment Handover Card
               AppCard(

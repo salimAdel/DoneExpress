@@ -8,27 +8,36 @@ class AddressesState {
   final List<CustomerAddressModel> addresses;
   final AllowedBranchesModel? branches;
   final bool isLoading;
+  final bool isSubmitting;
   final String? errorMessage;
+  final String? listErrorMessage;
 
   const AddressesState({
     this.addresses = const [],
     this.branches,
     this.isLoading = false,
+    this.isSubmitting = false,
     this.errorMessage,
+    this.listErrorMessage,
   });
 
   AddressesState copyWith({
     List<CustomerAddressModel>? addresses,
     AllowedBranchesModel? branches,
     bool? isLoading,
+    bool? isSubmitting,
     String? errorMessage,
     bool clearError = false,
+    String? listErrorMessage,
+    bool clearListError = false,
   }) {
     return AddressesState(
       addresses: addresses ?? this.addresses,
       branches: branches ?? this.branches,
       isLoading: isLoading ?? this.isLoading,
+      isSubmitting: isSubmitting ?? this.isSubmitting,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      listErrorMessage: clearListError ? null : (listErrorMessage ?? this.listErrorMessage),
     );
   }
 }
@@ -43,10 +52,12 @@ class AddressesCubit extends Cubit<AddressesState> {
   List<CustomerAddressModel> get addresses => state.addresses;
   AllowedBranchesModel? get branches => state.branches;
   bool get isLoading => state.isLoading;
+  bool get isSubmitting => state.isSubmitting;
   String? get errorMessage => state.errorMessage;
+  String? get listErrorMessage => state.listErrorMessage;
 
   Future<void> loadAddresses() async {
-    emit(state.copyWith(isLoading: true, clearError: true));
+    emit(state.copyWith(isLoading: true, clearError: true, clearListError: true));
 
     try {
       final list = await _metadataRepository.getAddresses();
@@ -56,9 +67,11 @@ class AddressesCubit extends Cubit<AddressesState> {
         branches: branches,
         isLoading: false,
         clearError: true,
+        clearListError: true,
       ));
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      emit(state.copyWith(isLoading: false, errorMessage: msg, listErrorMessage: msg));
     }
   }
 
@@ -79,8 +92,8 @@ class AddressesCubit extends Cubit<AddressesState> {
     int? pickupPointId,
     bool isDefault = false,
   }) async {
-    if (state.isLoading) return false;
-    emit(state.copyWith(isLoading: true, clearError: true));
+    if (state.isSubmitting) return false;
+    emit(state.copyWith(isSubmitting: true, clearError: true));
 
     try {
       final payload = <String, dynamic>{
@@ -96,25 +109,27 @@ class AddressesCubit extends Cubit<AddressesState> {
       }
       final newAddr = await _metadataRepository.createAddress(payload);
       final updated = [newAddr, ...state.addresses];
-      emit(state.copyWith(addresses: updated, isLoading: false, clearError: true));
+      emit(state.copyWith(addresses: updated, isSubmitting: false, clearError: true));
       return true;
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      emit(state.copyWith(isSubmitting: false, errorMessage: msg));
       return false;
     }
   }
 
   Future<bool> deleteAddress(int id) async {
-    if (state.isLoading) return false;
-    emit(state.copyWith(isLoading: true, clearError: true));
+    if (state.isSubmitting) return false;
+    emit(state.copyWith(isSubmitting: true, clearError: true));
 
     try {
       await _metadataRepository.deleteAddress(id);
       final updated = state.addresses.where((a) => a.id != id).toList();
-      emit(state.copyWith(addresses: updated, isLoading: false, clearError: true));
+      emit(state.copyWith(addresses: updated, isSubmitting: false, clearError: true));
       return true;
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      emit(state.copyWith(isSubmitting: false, errorMessage: msg));
       return false;
     }
   }

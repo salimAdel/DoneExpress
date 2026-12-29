@@ -66,6 +66,8 @@ class _TripsListViewState extends State<TripsListView> {
 
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
       isScrollControlled: true,
       backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
       shape: const RoundedRectangleBorder(
@@ -73,6 +75,7 @@ class _TripsListViewState extends State<TripsListView> {
       ),
       builder: (ctx) {
         String? modalError;
+        bool isSubmitting = false;
         return StatefulBuilder(
           builder: (dialogCtx, setModalState) {
             final branches = vm.branches;
@@ -276,56 +279,63 @@ class _TripsListViewState extends State<TripsListView> {
                     AppButton(
                       text: AppStrings.t('إنشاء الرحلة والبدء بالتجميع', 'Create Trip & Start Consolidation'),
                       icon: Icons.add_circle_outline,
-                      onPressed: () async {
-                        if (selectedDestBranchId == null) {
-                          setModalState(() {
-                            modalError = AppStrings.t('الرجاء اختيار فرع الوجهة', 'Please select destination branch');
-                          });
-                          return;
-                        }
-                        if (selectedOriginBranchId != null && selectedOriginBranchId == selectedDestBranchId) {
-                          setModalState(() {
-                            modalError = AppStrings.t('لا يمكن أن يكون فرع الانطلاق وفرع الوجهة متطابقين', 'Origin and destination branches cannot be the same');
-                          });
-                          return;
-                        }
+                      isLoading: isSubmitting,
+                      onPressed: isSubmitting
+                          ? null
+                          : () async {
+                              if (selectedDestBranchId == null) {
+                                setModalState(() {
+                                  modalError = AppStrings.t('الرجاء اختيار فرع الوجهة', 'Please select destination branch');
+                                });
+                                return;
+                              }
+                              if (selectedOriginBranchId != null && selectedOriginBranchId == selectedDestBranchId) {
+                                setModalState(() {
+                                  modalError = AppStrings.t('لا يمكن أن يكون فرع الانطلاق وفرع الوجهة متطابقين', 'Origin and destination branches cannot be the same');
+                                });
+                                return;
+                              }
 
-                        setModalState(() => modalError = null);
+                              setModalState(() {
+                                modalError = null;
+                                isSubmitting = true;
+                              });
 
-                        String? expectedStr;
-                        if (selectedArrivalDate != null) {
-                          final h = selectedArrivalTime?.hour ?? 18;
-                          final m = selectedArrivalTime?.minute ?? 0;
-                          final dt = DateTime(
-                            selectedArrivalDate!.year,
-                            selectedArrivalDate!.month,
-                            selectedArrivalDate!.day,
-                            h,
-                            m,
-                          );
-                          String two(int n) => n.toString().padLeft(2, '0');
-                          expectedStr = '${dt.year}-${two(dt.month)}-${two(dt.day)} ${two(dt.hour)}:${two(dt.minute)}:${two(dt.second)}';
-                        }
+                              String? expectedStr;
+                              if (selectedArrivalDate != null) {
+                                final h = selectedArrivalTime?.hour ?? 18;
+                                final m = selectedArrivalTime?.minute ?? 0;
+                                final dt = DateTime(
+                                  selectedArrivalDate!.year,
+                                  selectedArrivalDate!.month,
+                                  selectedArrivalDate!.day,
+                                  h,
+                                  m,
+                                );
+                                String two(int n) => n.toString().padLeft(2, '0');
+                                expectedStr = '${dt.year}-${two(dt.month)}-${two(dt.day)} ${two(dt.hour)}:${two(dt.minute)}:${two(dt.second)}';
+                              }
 
-                        final trip = await vm.createTrip(
-                          destinationBranchId: selectedDestBranchId!,
-                          originBranchId: selectedOriginBranchId,
-                          expectedArrivalDatetime: expectedStr,
-                          notes: notesController.text.trim(),
-                        );
-                        if (trip != null) {
-                          if (ctx.mounted) {
-                            Navigator.pop(ctx);
-                          }
-                          if (context.mounted) {
-                            context.push('/ops/trips/${trip.id}');
-                          }
-                        } else if (dialogCtx.mounted) {
-                          setModalState(() {
-                            modalError = vm.errorMessage ?? AppStrings.t('فشل إنشاء الرحلة', 'Failed to create trip');
-                          });
-                        }
-                      },
+                              final trip = await vm.createTrip(
+                                destinationBranchId: selectedDestBranchId!,
+                                originBranchId: selectedOriginBranchId,
+                                expectedArrivalDatetime: expectedStr,
+                                notes: notesController.text.trim(),
+                              );
+                              if (trip != null) {
+                                if (ctx.mounted) {
+                                  Navigator.pop(ctx);
+                                }
+                                if (context.mounted) {
+                                  context.push('/ops/trips/${trip.id}');
+                                }
+                              } else if (dialogCtx.mounted) {
+                                setModalState(() {
+                                  isSubmitting = false;
+                                  modalError = vm.errorMessage ?? AppStrings.t('فشل إنشاء الرحلة', 'Failed to create trip');
+                                });
+                              }
+                            },
                     ),
                   ],
                 ),
@@ -382,7 +392,7 @@ class _TripsListViewState extends State<TripsListView> {
             Expanded(
               child: vm.isLoading
                   ? const Center(child: CircularProgressIndicator())
-                  : vm.errorMessage != null
+                  : vm.listErrorMessage != null
                       ? LayoutBuilder(
                           builder: (context, constraints) => SingleChildScrollView(
                             physics: const AlwaysScrollableScrollPhysics(),
@@ -392,7 +402,7 @@ class _TripsListViewState extends State<TripsListView> {
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    Text(vm.errorMessage!, style: GoogleFonts.cairo(color: AppColors.error)),
+                                    Text(vm.listErrorMessage!, style: GoogleFonts.cairo(color: AppColors.error)),
                                     const SizedBox(height: 12),
                                     ElevatedButton(
                                       onPressed: () => vm.loadTrips(),

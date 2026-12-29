@@ -696,7 +696,7 @@ class _ReceivingViewState extends State<ReceivingView> {
             Expanded(
               child: vm.isLoading
                   ? const Center(child: CircularProgressIndicator())
-                  : vm.errorMessage != null
+                  : vm.listErrorMessage != null
                       ? LayoutBuilder(
                           builder: (context, constraints) => SingleChildScrollView(
                             physics: const AlwaysScrollableScrollPhysics(),
@@ -706,7 +706,7 @@ class _ReceivingViewState extends State<ReceivingView> {
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    Text(vm.errorMessage!, style: GoogleFonts.cairo(color: AppColors.error)),
+                                    Text(vm.listErrorMessage!, style: GoogleFonts.cairo(color: AppColors.error)),
                                     const SizedBox(height: 12),
                                     ElevatedButton(
                                       onPressed: () => vm.loadPendingShipments(),

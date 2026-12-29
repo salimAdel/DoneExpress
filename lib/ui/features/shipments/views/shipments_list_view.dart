@@ -151,7 +151,7 @@ class _ShipmentsListViewState extends State<ShipmentsListView> {
                 color: AppColors.primary,
                 child: shipmentsVm.isLoading
                     ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
-                    : shipmentsVm.errorMessage != null
+                    : shipmentsVm.listErrorMessage != null
                         ? Center(
                             child: SingleChildScrollView(
                               physics: const AlwaysScrollableScrollPhysics(),
@@ -162,7 +162,7 @@ class _ShipmentsListViewState extends State<ShipmentsListView> {
                                   const Icon(Icons.cloud_off_rounded, size: 56, color: AppColors.error),
                                   const SizedBox(height: 12),
                                   Text(
-                                    shipmentsVm.errorMessage!,
+                                    shipmentsVm.listErrorMessage!,
                                     textAlign: TextAlign.center,
                                     style: GoogleFonts.cairo(
                                       fontSize: 13,

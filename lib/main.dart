@@ -93,6 +93,7 @@ void main() async {
   runApp(
     MultiRepositoryProvider(
       providers: [
+        RepositoryProvider<ApiClient>.value(value: apiClient),
         RepositoryProvider<AuthRepository>.value(value: authRepository),
         RepositoryProvider<ShippingRepository>.value(value: shippingRepository),
         RepositoryProvider<MetadataRepository>.value(value: metadataRepository),

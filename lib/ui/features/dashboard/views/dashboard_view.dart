@@ -339,6 +339,8 @@ class _DashboardViewState extends State<DashboardView> {
   void _showNewShipmentTypeSheet(BuildContext context) {
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),

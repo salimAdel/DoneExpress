@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/services/waybill_print_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../data/models/branch_model.dart';
 import '../../../../data/models/pickup_point_model.dart';
@@ -155,7 +156,20 @@ class _ImportShipmentWizardViewState extends State<ImportShipmentWizardView> {
             ),
             const SizedBox(height: 20),
             AppButton(
+              text: AppStrings.t('طباعة البوليصة', 'Print Waybill'),
+              icon: Icons.print_rounded,
+              onPressed: () {
+                WaybillPrintService.printWaybill(
+                  context,
+                  trackingOrName: trackingNumber,
+                  isEmployee: false,
+                );
+              },
+            ),
+            const SizedBox(height: 10),
+            AppButton(
               text: 'عرض تفاصيل الشحنة',
+              isOutlined: true,
               onPressed: () {
                 Navigator.of(ctx).pop();
                 context.pushReplacement('/shipment-details/${Uri.encodeComponent(trackingNumber)}');

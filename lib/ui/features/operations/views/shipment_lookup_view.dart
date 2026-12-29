@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/services/waybill_print_service.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/status_badge.dart';
@@ -332,6 +333,43 @@ class _ShipmentLookupViewState extends State<ShipmentLookupView> {
                   ),
                 ),
               ],
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: AppButton(
+                      text: AppStrings.t('طباعة البوليصة', 'Print Waybill'),
+                      icon: Icons.print_rounded,
+                      onPressed: () {
+                        final waybill = s.name.isNotEmpty ? s.name : s.trackingNumber;
+                        WaybillPrintService.printWaybill(
+                          context,
+                          trackingOrName: waybill,
+                          isEmployee: true,
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: AppButton(
+                      text: AppStrings.t('مشاركة PDF', 'Share PDF'),
+                      isOutlined: true,
+                      icon: Icons.picture_as_pdf_outlined,
+                      onPressed: () {
+                        final waybill = s.name.isNotEmpty ? s.name : s.trackingNumber;
+                        WaybillPrintService.shareWaybill(
+                          context,
+                          trackingOrName: waybill,
+                          isEmployee: true,
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 16),
 
               // Tracking Timeline Events

@@ -6,6 +6,7 @@ import '../../../../data/repositories/operations_repository.dart';
 class DeliveryState {
   final bool isLoading;
   final String? errorMessage;
+  final String? listErrorMessage;
   final ShipmentModel? shipment;
   final bool codCollected;
   final List<ShipmentModel> readyShipments;
@@ -18,6 +19,7 @@ class DeliveryState {
   const DeliveryState({
     this.isLoading = false,
     this.errorMessage,
+    this.listErrorMessage,
     this.shipment,
     this.codCollected = false,
     this.readyShipments = const [],
@@ -32,6 +34,8 @@ class DeliveryState {
     bool? isLoading,
     String? errorMessage,
     bool clearError = false,
+    String? listErrorMessage,
+    bool clearListError = false,
     ShipmentModel? shipment,
     bool clearShipment = false,
     bool? codCollected,
@@ -47,6 +51,7 @@ class DeliveryState {
     return DeliveryState(
       isLoading: isLoading ?? this.isLoading,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      listErrorMessage: clearListError ? null : (listErrorMessage ?? this.listErrorMessage),
       shipment: clearShipment ? null : (shipment ?? this.shipment),
       codCollected: codCollected ?? this.codCollected,
       readyShipments: readyShipments ?? this.readyShipments,
@@ -68,8 +73,13 @@ class DeliveryCubit extends Cubit<DeliveryState> {
 
   bool get isLoading => state.isLoading;
   String? get errorMessage => state.errorMessage;
+  String? get listErrorMessage => state.listErrorMessage;
   ShipmentModel? get shipment => state.shipment;
   bool get codCollected => state.codCollected;
+
+  void dismissError() {
+    emit(state.copyWith(clearError: true));
+  }
 
   void toggleCodCollected(bool value) {
     emit(state.copyWith(codCollected: value));
@@ -114,9 +124,12 @@ class DeliveryCubit extends Cubit<DeliveryState> {
         pickupPoints: points,
         readyShipments: list,
         isLoading: false,
+        clearError: true,
+        clearListError: true,
       ));
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      emit(state.copyWith(isLoading: false, errorMessage: msg, listErrorMessage: msg));
     }
   }
 
@@ -127,6 +140,7 @@ class DeliveryCubit extends Cubit<DeliveryState> {
       clearSelectedPickupPointId: true,
       isLoading: true,
       clearError: true,
+      clearListError: true,
     ));
     try {
       final points = branchId != null
@@ -139,9 +153,12 @@ class DeliveryCubit extends Cubit<DeliveryState> {
         pickupPoints: points,
         readyShipments: list,
         isLoading: false,
+        clearError: true,
+        clearListError: true,
       ));
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      emit(state.copyWith(isLoading: false, errorMessage: msg, listErrorMessage: msg));
     }
   }
 
@@ -151,15 +168,17 @@ class DeliveryCubit extends Cubit<DeliveryState> {
       clearSelectedPickupPointId: pickupPointId == null,
       isLoading: true,
       clearError: true,
+      clearListError: true,
     ));
     try {
       final list = await _repository.getReadyForDelivery(
         branchId: state.selectedBranchId,
         pickupPointId: pickupPointId,
       );
-      emit(state.copyWith(readyShipments: list, isLoading: false));
+      emit(state.copyWith(readyShipments: list, isLoading: false, clearError: true, clearListError: true));
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      emit(state.copyWith(isLoading: false, errorMessage: msg, listErrorMessage: msg));
     }
   }
 

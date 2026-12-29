@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/services/waybill_print_service.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/branch_search_picker.dart';
@@ -111,7 +112,20 @@ class _NewShipmentWizardViewState extends State<NewShipmentWizardView> {
             ),
             const SizedBox(height: 20),
             AppButton(
+              text: AppStrings.t('طباعة البوليصة', 'Print Waybill'),
+              icon: Icons.print_rounded,
+              onPressed: () {
+                WaybillPrintService.printWaybill(
+                  context,
+                  trackingOrName: trackingNumber,
+                  isEmployee: false,
+                );
+              },
+            ),
+            const SizedBox(height: 10),
+            AppButton(
               text: AppStrings.t('العودة لسجل الشحنات', 'Back to Shipments'),
+              isOutlined: true,
               onPressed: () {
                 Navigator.pop(ctx);
                 context.read<NewShipmentViewModel>().reset();

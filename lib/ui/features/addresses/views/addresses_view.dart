@@ -9,6 +9,7 @@ import '../../../shared/widgets/app_text_field.dart';
 import '../../../../data/models/branch_model.dart';
 import '../../../../data/models/pickup_point_model.dart';
 import '../../../shared/widgets/branch_search_picker.dart';
+import '../../../shared/widgets/inline_error_banner.dart';
 import '../view_models/addresses_view_model.dart';
 
 class AddressesView extends StatefulWidget {
@@ -30,6 +31,8 @@ class _AddressesViewState extends State<AddressesView> {
   void _showAddAddressDialog(BuildContext context) {
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => _AddAddressSheet(parentContext: context),
@@ -56,7 +59,36 @@ class _AddressesViewState extends State<AddressesView> {
           : RefreshIndicator(
               onRefresh: () => vm.loadAddresses(),
               color: AppColors.primary,
-              child: vm.addresses.isEmpty
+              child: vm.listErrorMessage != null && vm.addresses.isEmpty
+                  ? LayoutBuilder(
+                      builder: (context, constraints) => SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    vm.listErrorMessage!,
+                                    textAlign: TextAlign.center,
+                                    style: GoogleFonts.cairo(color: AppColors.error, fontWeight: FontWeight.bold),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  ElevatedButton(
+                                    onPressed: () => vm.loadAddresses(),
+                                    child: Text(AppStrings.retry, style: GoogleFonts.cairo()),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  : vm.addresses.isEmpty
                   ? LayoutBuilder(
                       builder: (context, constraints) => SingleChildScrollView(
                         physics: const AlwaysScrollableScrollPhysics(),
@@ -130,7 +162,22 @@ class _AddressesViewState extends State<AddressesView> {
                               Align(
                                 alignment: Alignment.centerLeft,
                                 child: TextButton.icon(
-                                  onPressed: () => vm.deleteAddress(addr.id),
+                                  onPressed: vm.isSubmitting
+                                      ? null
+                                      : () async {
+                                          final ok = await vm.deleteAddress(addr.id);
+                                          if (!ok && context.mounted) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  vm.errorMessage ?? AppStrings.t('تعذر حذف العنوان', 'Failed to delete address'),
+                                                  style: GoogleFonts.cairo(),
+                                                ),
+                                                backgroundColor: AppColors.error,
+                                              ),
+                                            );
+                                          }
+                                        },
                                   icon: const Icon(Icons.delete_outline, size: 16, color: AppColors.error),
                                   label: Text(AppStrings.t('حذف', 'Delete'), style: GoogleFonts.cairo(fontSize: 12, color: AppColors.error)),
                                 ),
@@ -163,6 +210,7 @@ class _AddAddressSheetState extends State<_AddAddressSheet> {
   List<PickupPointModel> _pickupPoints = [];
   bool _loadingPickupPoints = false;
   bool _isSubmitting = false;
+  String? _errorMessage;
 
   @override
   void dispose() {
@@ -255,7 +303,14 @@ class _AddAddressSheetState extends State<_AddAddressSheet> {
                   onChanged: (val) => setState(() => _selectedPickupPointId = val),
                 ),
             ],
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
+            if (_errorMessage != null) ...[
+              InlineErrorBanner(
+                message: _errorMessage!,
+                onDismiss: () => setState(() => _errorMessage = null),
+              ),
+              const SizedBox(height: 14),
+            ],
             AppButton(
               text: AppStrings.t('حفظ العنوان', 'Save Address'),
               isLoading: _isSubmitting,
@@ -263,24 +318,21 @@ class _AddAddressSheetState extends State<_AddAddressSheet> {
                   ? null
                   : () async {
                       if (_nameCtrl.text.trim().isEmpty) {
-                        ScaffoldMessenger.of(widget.parentContext).showSnackBar(
-                          SnackBar(
-                            content: Text(AppStrings.t('يرجى إدخال اسم العنوان', 'Please enter address name'), style: GoogleFonts.cairo()),
-                            backgroundColor: AppColors.error,
-                          ),
-                        );
+                        setState(() {
+                          _errorMessage = AppStrings.t('يرجى إدخال اسم العنوان', 'Please enter address name');
+                        });
                         return;
                       }
                       if (_selectedBranchId == null) {
-                        ScaffoldMessenger.of(widget.parentContext).showSnackBar(
-                          SnackBar(
-                            content: Text(AppStrings.t('يرجى اختيار الفرع', 'Please select a branch'), style: GoogleFonts.cairo()),
-                            backgroundColor: AppColors.error,
-                          ),
-                        );
+                        setState(() {
+                          _errorMessage = AppStrings.t('يرجى اختيار الفرع', 'Please select a branch');
+                        });
                         return;
                       }
-                      setState(() => _isSubmitting = true);
+                      setState(() {
+                        _isSubmitting = true;
+                        _errorMessage = null;
+                      });
                       final vm = context.read<AddressesViewModel>();
                       final success = await vm.createAddress(
                         name: _nameCtrl.text.trim(),
@@ -291,7 +343,6 @@ class _AddAddressSheetState extends State<_AddAddressSheet> {
                         pickupPointId: _selectedPickupPointId,
                       );
                       if (!mounted) return;
-                      setState(() => _isSubmitting = false);
                       if (success) {
                         Navigator.pop(context);
                         if (widget.parentContext.mounted) {
@@ -302,16 +353,12 @@ class _AddAddressSheetState extends State<_AddAddressSheet> {
                             ),
                           );
                         }
-                      } else if (widget.parentContext.mounted) {
-                        ScaffoldMessenger.of(widget.parentContext).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              vm.errorMessage ?? AppStrings.t('تعذر إضافة العنوان، يرجى المحاولة مرة أخرى', 'Failed to add address, please try again'),
-                              style: GoogleFonts.cairo(),
-                            ),
-                            backgroundColor: AppColors.error,
-                          ),
-                        );
+                      } else {
+                        setState(() {
+                          _isSubmitting = false;
+                          _errorMessage = vm.errorMessage ??
+                              AppStrings.t('تعذر إضافة العنوان، يرجى المحاولة مرة أخرى', 'Failed to add address, please try again');
+                        });
                       }
                     },
             ),

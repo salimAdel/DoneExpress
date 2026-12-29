@@ -9,7 +9,9 @@ class ShipmentsState {
   final TrackingTimelineModel? currentTimeline;
   final bool isLoading;
   final bool isLoadingDetails;
+  final bool isCancelling;
   final String? errorMessage;
+  final String? listErrorMessage;
   final String selectedState;
   final String searchQuery;
 
@@ -19,7 +21,9 @@ class ShipmentsState {
     this.currentTimeline,
     this.isLoading = false,
     this.isLoadingDetails = false,
+    this.isCancelling = false,
     this.errorMessage,
+    this.listErrorMessage,
     this.selectedState = '',
     this.searchQuery = '',
   });
@@ -30,8 +34,11 @@ class ShipmentsState {
     TrackingTimelineModel? currentTimeline,
     bool? isLoading,
     bool? isLoadingDetails,
+    bool? isCancelling,
     String? errorMessage,
     bool clearError = false,
+    String? listErrorMessage,
+    bool clearListError = false,
     String? selectedState,
     String? searchQuery,
     bool clearCurrentShipment = false,
@@ -43,7 +50,9 @@ class ShipmentsState {
       currentTimeline: clearCurrentTimeline ? null : (currentTimeline ?? this.currentTimeline),
       isLoading: isLoading ?? this.isLoading,
       isLoadingDetails: isLoadingDetails ?? this.isLoadingDetails,
+      isCancelling: isCancelling ?? this.isCancelling,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      listErrorMessage: clearListError ? null : (listErrorMessage ?? this.listErrorMessage),
       selectedState: selectedState ?? this.selectedState,
       searchQuery: searchQuery ?? this.searchQuery,
     );
@@ -64,13 +73,17 @@ class ShipmentsCubit extends Cubit<ShipmentsState> {
   TrackingTimelineModel? get currentTimeline => state.currentTimeline;
   bool get isLoading => state.isLoading;
   bool get isLoadingDetails => state.isLoadingDetails;
+  bool get isCancelling => state.isCancelling;
   String? get errorMessage => state.errorMessage;
+  String? get listErrorMessage => state.listErrorMessage;
   String get selectedState => state.selectedState;
   String get searchQuery => state.searchQuery;
 
-  Future<void> loadShipments({bool? isEmployee}) async {
+  Future<void> loadShipments({bool? isEmployee, bool showLoader = true}) async {
     if (isEmployee != null) _isEmployee = isEmployee;
-    emit(state.copyWith(isLoading: true, clearError: true));
+    if (showLoader) {
+      emit(state.copyWith(isLoading: true, clearError: true, clearListError: true));
+    }
     try {
       final isReturnsFilter = state.selectedState == 'returns';
       final list = await _shippingRepository.getShipments(
@@ -79,9 +92,10 @@ class ShipmentsCubit extends Cubit<ShipmentsState> {
         isEmployee: _isEmployee,
       );
       final filtered = isReturnsFilter ? list.where((s) => s.isReturn).toList() : list;
-      emit(state.copyWith(shipments: filtered, isLoading: false, clearError: true));
+      emit(state.copyWith(shipments: filtered, isLoading: false, clearError: true, clearListError: true));
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      emit(state.copyWith(isLoading: false, errorMessage: msg, listErrorMessage: msg));
     }
   }
 
@@ -152,8 +166,8 @@ class ShipmentsCubit extends Cubit<ShipmentsState> {
   void setSearch(String query) => search(query);
 
   Future<bool> cancelShipment(String name, String reason) async {
-    if (state.isLoading) return false;
-    emit(state.copyWith(isLoading: true, clearError: true));
+    if (state.isCancelling) return false;
+    emit(state.copyWith(isCancelling: true, clearError: true));
     try {
       await _shippingRepository.cancelShipment(name, reason);
       if (state.currentShipment != null) {
@@ -190,10 +204,12 @@ class ShipmentsCubit extends Cubit<ShipmentsState> {
           emit(state.copyWith(currentShipment: updatedCurrent));
         }
       }
-      await loadShipments();
+      emit(state.copyWith(isCancelling: false, clearError: true));
+      await loadShipments(showLoader: false);
       return true;
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      emit(state.copyWith(isCancelling: false, errorMessage: msg));
       return false;
     }
   }
