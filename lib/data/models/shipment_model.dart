@@ -176,9 +176,9 @@ class ShipmentModel {
   String? get contentDescription => package?.contentDescription ?? _legacyContentDescription;
 
   factory ShipmentModel.fromJson(Map<String, dynamic> json, {bool isOps = false}) {
-    final state = json['status'] ?? json['state'] ?? 'created';
-    final tracking = json['tracking_number'] ?? json['name'] ?? '';
-    final orderRef = json['order_ref'] ?? json['client_order_ref'];
+    final state = parseStringOrNull(json['status']) ?? parseStringOrNull(json['state']) ?? 'created';
+    final tracking = parseStringOrNull(json['tracking_number']) ?? parseString(json['name']);
+    final orderRef = parseStringOrNull(json['order_ref']) ?? parseStringOrNull(json['client_order_ref']);
 
     // Branch parsing
     BranchInfoModel? originB;
@@ -191,10 +191,10 @@ class ShipmentModel {
     if (json['destination_branch'] is Map) {
       destB = BranchInfoModel.fromJson(Map<String, dynamic>.from(json['destination_branch']));
       legacyBranch = destB.name;
-    } else if (json['destination_branch'] != null) {
-      legacyBranch = json['destination_branch'].toString();
-    } else if (json['destination_branch_name'] != null) {
-      legacyBranch = json['destination_branch_name'].toString();
+    } else if (json['destination_branch'] is String) {
+      legacyBranch = json['destination_branch'];
+    } else if (json['destination_branch_name'] is String) {
+      legacyBranch = json['destination_branch_name'];
     }
 
     // Pickup point parsing
@@ -622,8 +622,8 @@ class BranchInfoModel {
   factory BranchInfoModel.fromJson(Map<String, dynamic> json) {
     return BranchInfoModel(
       id: json['id'] is int ? json['id'] : int.tryParse(json['id']?.toString() ?? ''),
-      name: json['name'] ?? '',
-      code: json['code'] ?? '',
+      name: parseString(json['name']),
+      code: parseString(json['code']),
     );
   }
 
@@ -698,8 +698,8 @@ class CourierDetailModel {
   factory CourierDetailModel.fromJson(Map<String, dynamic> json) {
     return CourierDetailModel(
       id: json['id'] is int ? json['id'] : int.tryParse(json['id']?.toString() ?? ''),
-      name: json['name'] ?? '',
-      phone: json['phone'] ?? '',
+      name: parseString(json['name']),
+      phone: parseString(json['phone']),
     );
   }
 
@@ -718,11 +718,11 @@ class CouriersInfoModel {
 
   factory CouriersInfoModel.fromJson(Map<String, dynamic> json) {
     return CouriersInfoModel(
-      pickupCourier: json['pickup_courier'] is Map<String, dynamic>
-          ? CourierDetailModel.fromJson(json['pickup_courier'])
+      pickupCourier: json['pickup_courier'] is Map
+          ? CourierDetailModel.fromJson(Map<String, dynamic>.from(json['pickup_courier']))
           : null,
-      deliveryCourier: json['delivery_courier'] is Map<String, dynamic>
-          ? CourierDetailModel.fromJson(json['delivery_courier'])
+      deliveryCourier: json['delivery_courier'] is Map
+          ? CourierDetailModel.fromJson(Map<String, dynamic>.from(json['delivery_courier']))
           : null,
     );
   }
@@ -757,12 +757,12 @@ class PackageSpecsModel {
       packageTypeId: json['package_type_id'] is int
           ? json['package_type_id']
           : int.tryParse(json['package_type_id']?.toString() ?? ''),
-      packageTypeName: json['package_type_name'] ?? '',
+      packageTypeName: parseString(json['package_type_name']),
       piecesCount: parseInt(json['pieces_count'], 1),
       weight: parseDouble(json['weight'], 1.0),
       volume: parseDouble(json['volume'], 0.0),
       volumetricWeight: parseDouble(json['volumetric_weight'], 0.0),
-      contentDescription: json['content_description'],
+      contentDescription: parseStringOrNull(json['content_description']),
     );
   }
 
@@ -787,8 +787,8 @@ class HandlingAlertInfoModel {
   factory HandlingAlertInfoModel.fromJson(Map<String, dynamic> json) {
     return HandlingAlertInfoModel(
       id: json['id'] is int ? json['id'] : int.tryParse(json['id']?.toString() ?? '') ?? 0,
-      name: json['name'] ?? '',
-      code: json['code'] ?? '',
+      name: parseString(json['name']),
+      code: parseString(json['code']),
     );
   }
 

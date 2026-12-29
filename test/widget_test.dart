@@ -324,4 +324,40 @@ void main() {
     expect(storeShipmentFallback.hasPickupPhoto, true);
     expect(storeShipmentFallback.pickupProof?.photoUrl, '/api/v1/store/shipments/SHP-2611-00007/pickup-photo');
   });
+
+  test('ShipmentModel safely handles Odoo boolean false in nested string fields', () {
+    final payloadWithNestedBooleans = {
+      'id': 88,
+      'name': 'DN021088',
+      'tracking_number': false,
+      'status': false,
+      'state': 'warehouse',
+      'origin_branch': {'id': 1, 'name': 'شرورة', 'code': false},
+      'destination_branch': {'id': 2, 'name': 'تريم', 'code': false},
+      'current_branch': {'id': 1, 'name': 'شرورة', 'code': false},
+      'couriers': {
+        'pickup_courier': {'id': 5, 'name': 'مندوب 1', 'phone': false},
+        'delivery_courier': {'id': 6, 'name': 'مندوب 2', 'phone': false},
+      },
+      'package': {
+        'package_type_id': false,
+        'package_type_name': false,
+        'pieces_count': 1,
+        'weight': 0.0,
+        'content_description': false,
+      },
+      'handling_alerts': [
+        {'id': 1, 'name': 'قابل للكسر', 'code': false},
+      ],
+    };
+
+    final s = ShipmentModel.fromJson(payloadWithNestedBooleans);
+    expect(s.displayWaybill, 'DN021088');
+    expect(s.status, 'warehouse');
+    expect(s.originBranch?.code, '');
+    expect(s.couriers?.deliveryCourier?.phone, '');
+    expect(s.package?.packageTypeName, '');
+    expect(s.package?.contentDescription, isNull);
+    expect(s.handlingAlerts.first.code, '');
+  });
 }
